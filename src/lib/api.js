@@ -10,8 +10,10 @@ import { cleanText } from './moderation'
 
 // ---------- helpers ----------
 export const isAdmin = (u) => u?.role === 'admin'
-export const isCoordinator = (u) => u?.role === 'coordinator'
-export const canOrganise = (u) => ['organiser', 'coordinator'].includes(u?.role) && u?.approved && !u?.suspended
+// An admin who belongs to an institution can also run it like a coordinator
+const adminWithInst = (u) => isAdmin(u) && !!u?.institutionId
+export const isCoordinator = (u) => u?.role === 'coordinator' || adminWithInst(u)
+export const canOrganise = (u) => (['organiser', 'coordinator'].includes(u?.role) || adminWithInst(u)) && u?.approved && !u?.suspended
 
 export function eventRole(event, user) {
   if (!event || !user) return 'none'

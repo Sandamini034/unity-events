@@ -27,8 +27,11 @@ service cloud.firestore {
     function active() {
       return hasProfile() && me().get('suspended', false) != true;
     }
+    // Organisers and coordinators, plus an admin who belongs to an institution
     function isOrganiser() {
-      return active() && me().role in ['organiser', 'coordinator'] && me().get('approved', false) == true;
+      return active() && me().get('approved', false) == true
+        && (me().role in ['organiser', 'coordinator']
+            || (me().role == 'admin' && me().get('institutionId', null) != null));
     }
     function inst(id) {
       return get(/databases/$(database)/documents/institutions/$(id)).data;

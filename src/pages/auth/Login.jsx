@@ -1,56 +1,15 @@
 import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { Mail, Lock, ArrowRight, Sparkles } from 'lucide-react'
+import { Mail, Lock, ArrowRight } from 'lucide-react'
 import AuthShell, { GoogleIcon } from './AuthShell'
-import { Button, Field, Input, Avatar, Badge } from '../../components/ui'
+import { Button, Field, Input } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
 import { errorText } from '../../lib/errors'
-import { IS_DEMO } from '../../lib/config'
-import { DEMO_ACCOUNTS } from '../../lib/seed'
-import { useCollection } from '../../hooks/useData'
-
-function DemoAccounts({ onPick, busy }) {
-  const { t } = useI18n()
-  const { data: users } = useCollection('users')
-  const byId = Object.fromEntries(users.map((u) => [u.id, u]))
-  return (
-    <div className="mt-8 rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-4">
-      <p className="flex items-center gap-1.5 text-sm font-bold text-amber-900">
-        <Sparkles className="size-4" /> {t('demo.tryTitle')}
-      </p>
-      <p className="mt-0.5 text-xs text-amber-800">{t('demo.tryText')}</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {DEMO_ACCOUNTS.map((a, i) => {
-          const u = byId[a.uid]
-          if (!u) return null
-          return (
-            <motion.button
-              key={a.uid}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              disabled={busy}
-              onClick={() => onPick(a.uid)}
-              className="flex items-center gap-2.5 rounded-xl bg-white p-2.5 text-left shadow-sm ring-1 ring-amber-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-300 disabled:opacity-60"
-            >
-              <Avatar name={u.name} size="sm" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-800">{u.name}</p>
-                <Badge color="amber">{t(`demo.role.${a.label}`)}</Badge>
-              </div>
-            </motion.button>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
 
 export default function Login() {
   const { t } = useI18n()
-  const { signIn, signInWithGoogle, signInAs, user, needsProfile } = useAuth()
+  const { signIn, signInWithGoogle, user, needsProfile } = useAuth()
   const [params] = useSearchParams()
   const next = params.get('next') || '/dashboard'
   const [email, setEmail] = useState('')
@@ -107,7 +66,6 @@ export default function Login() {
         {t('auth.noAccount')}{' '}
         <Link to="/signup" className="font-semibold text-brand-600 hover:text-brand-800">{t('auth.signup')}</Link>
       </p>
-      {IS_DEMO && <DemoAccounts busy={busy} onPick={(uid) => run(() => signInAs(uid))} />}
     </AuthShell>
   )
 }

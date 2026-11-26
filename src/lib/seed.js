@@ -1,4 +1,5 @@
-// Sample data for demo mode. Every demo account uses the password "demo123".
+// Sample data for demo mode. Only one account can sign in (DEMO_LOGIN below);
+// everyone else is sample data that fills the events, teams and chats.
 // Names are fictional. No ethnicity or religion is stored for anyone.
 
 const DAY = 86400000
@@ -21,13 +22,9 @@ const monthKey = () => {
   return `m${d.getFullYear()}_${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-export const DEMO_ACCOUNTS = [
-  { uid: 'u_admin', label: 'admin', email: 'admin@unityevents.lk' },
-  { uid: 'u_dilani', label: 'coordinator', email: 'dilani@lighthouse.lk' },
-  { uid: 'u_priya', label: 'organiser', email: 'priya@palmyrah.lk' },
-  { uid: 'u_nimal', label: 'student', email: 'nimal@lighthouse.lk' },
-  { uid: 'u_tharshan', label: 'student', email: 'tharshan@palmyrah.lk' },
-]
+// The only login in demo mode. It is a platform admin who also runs Lighthouse
+// Maha Vidyalaya as a coordinator, so every feature can be reached from one account.
+export const DEMO_LOGIN = { email: 'lahiru.senadheera2002@gmail.com', password: 'dem123' }
 
 export function buildSeed() {
   const now = Date.now()
@@ -66,7 +63,7 @@ export function buildSeed() {
     contactName: 'Dilani Jayawardena',
     contactEmail: 'dilani@lighthouse.lk',
     inviteCode: 'GALLE1',
-    coordinatorIds: ['u_dilani'],
+    coordinatorIds: ['u_dilani', 'u_lahiru'],
   })
   inst('inst_jaffna', {
     name: 'Palmyrah Grove College',
@@ -121,7 +118,6 @@ export function buildSeed() {
 
   // ---------- Users (F2) ----------
   const user = (uid, email, data) => {
-    s._accounts[uid] = { email, plain: 'demo123' }
     s.users[uid] = {
       email,
       approved: true,
@@ -132,6 +128,8 @@ export function buildSeed() {
       ...data,
     }
   }
+  user('u_lahiru', DEMO_LOGIN.email, { name: 'Lahiru Senadheera', role: 'admin', institutionId: 'inst_galle', preferredLanguage: 'en' })
+  s._accounts.u_lahiru = { email: DEMO_LOGIN.email, plain: DEMO_LOGIN.password }
   user('u_admin', 'admin@unityevents.lk', { name: 'Nadeesha Gunawardena', role: 'admin', institutionId: null, preferredLanguage: 'en' })
   user('u_dilani', 'dilani@lighthouse.lk', { name: 'Dilani Jayawardena', role: 'coordinator', institutionId: 'inst_galle', preferredLanguage: 'si' })
   user('u_ruwan', 'ruwan@lighthouse.lk', { name: 'Ruwan Perera', role: 'organiser', institutionId: 'inst_galle', preferredLanguage: 'si' })
@@ -461,6 +459,9 @@ export function buildSeed() {
   ;['u_tharshan', 'u_sanduni', 'u_janani'].forEach((u) => reg('e_robotics', u, { createdAt: now - 4 * DAY }))
   ;['u_mithra', 'u_chamath', 'u_ashley', 'u_kavya', 'u_janani', 'u_dinuka'].forEach((u) => reg('e_beach', u, { createdAt: now - 5 * DAY }))
   reg('e_beach', 'u_zaid', { status: 'waitlist', createdAt: now - DAY })
+  // Lahiru's own tickets: one upcoming (QR ticket) and one attended (certificate)
+  reg('e_pongal', 'u_lahiru', { createdAt: now - 2 * DAY })
+  reg('e_quiz', 'u_lahiru', { createdAt: now - 45 * DAY, checkInTime: at(-35, 8, 45), feedbackGiven: true })
 
   // ---------- Teams (F10, F11) ----------
   s.teams.t_s1 = { eventId: 'e_sports', name: 'Peacocks', nameIndex: 0, memberIds: ['u_nimal', 'u_tharshan', 'u_kavya', 'u_ashley'], scores: {}, createdAt: now - 6 * DAY }
@@ -641,8 +642,8 @@ export function buildSeed() {
   }
   note('u_nimal', 'team', T('You are in Team Peacocks', 'ඔබ මොණර කණ්ඩායමේ', 'நீங்கள் மயில்கள் அணியில் உள்ளீர்கள்'), T('Inter-School Friendship Sports Meet', 'අන්තර් පාසල් මිත්‍රත්ව ක්‍රීඩා උත්සවය', 'பாடசாலைகளுக்கிடையிலான நட்பு விளையாட்டுப் போட்டி'), '/events/e_sports?tab=teams', 140)
   note('u_nimal', 'announcement', T('New announcement', 'නව නිවේදනයක්', 'புதிய அறிவிப்பு'), T('Mixed teams have been published!', 'මිශ්‍ර කණ්ඩායම් ප්‍රකාශයට පත් කර ඇත!', 'கலப்பு அணிகள் வெளியிடப்பட்டுள்ளன!'), '/events/e_sports?tab=announcements', 143)
-  note('u_dilani', 'invitation', T('New joint-event invitation', 'නව ඒකාබද්ධ උත්සව ආරාධනාවක්', 'புதிய கூட்டு நிகழ்வு அழைப்பு'), T('Hill Country Faculty of Engineering invited you to co-organise "Robotics Workshop for Schools"', 'Hill Country Faculty of Engineering ඔබට "Robotics Workshop for Schools" සම-සංවිධානය කිරීමට ආරාධනා කළේය', 'Hill Country Faculty of Engineering "Robotics Workshop for Schools" நிகழ்வை இணைந்து ஏற்பாடு செய்ய உங்களை அழைத்துள்ளது'), '/manage?tab=invitations', 20)
-  note('u_dilani', 'approval', T('Student waiting for approval', 'අනුමැතිය බලාපොරොත්තුවෙන් සිසුවෙක්', 'அனுமதிக்காகக் காத்திருக்கும் மாணவர்'), T('Kasun Silva joined with your invite code', 'Kasun Silva ඔබේ ආරාධනා කේතයෙන් එක්විය', 'Kasun Silva உங்கள் அழைப்புக் குறியீட்டுடன் இணைந்தார்'), '/manage?tab=members', 24)
+  note('u_lahiru', 'invitation', T('New joint-event invitation', 'නව ඒකාබද්ධ උත්සව ආරාධනාවක්', 'புதிய கூட்டு நிகழ்வு அழைப்பு'), T('Hill Country Faculty of Engineering invited you to co-organise "Robotics Workshop for Schools"', 'Hill Country Faculty of Engineering ඔබට "Robotics Workshop for Schools" සම-සංවිධානය කිරීමට ආරාධනා කළේය', 'Hill Country Faculty of Engineering "Robotics Workshop for Schools" நிகழ்வை இணைந்து ஏற்பாடு செய்ய உங்களை அழைத்துள்ளது'), '/manage?tab=invitations', 20)
+  note('u_lahiru', 'approval', T('Student waiting for approval', 'අනුමැතිය බලාපොරොත්තුවෙන් සිසුවෙක්', 'அனுமதிக்காகக் காத்திருக்கும் மாணவர்'), T('Kasun Silva joined with your invite code', 'Kasun Silva ඔබේ ආරාධනා කේතයෙන් එක්විය', 'Kasun Silva உங்கள் அழைப்புக் குறியீட்டுடன் இணைந்தார்'), '/manage?tab=members', 24)
   note('u_tharshan', 'team', T('You are in Team Peacocks', 'ඔබ මොණර කණ්ඩායමේ', 'நீங்கள் மயில்கள் அணியில் உள்ளீர்கள்'), T('Inter-School Friendship Sports Meet', 'අන්තර් පාසල් මිත්‍රත්ව ක්‍රීඩා උත්සවය', 'பாடசாலைகளுக்கிடையிலான நட்பு விளையாட்டுப் போட்டி'), '/events/e_sports?tab=teams', 140)
 
   // ---------- Platform notices, admin log, plan requests (F16, F17) ----------

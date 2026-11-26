@@ -93,13 +93,7 @@ const en = {
   // ---------- demo mode ----------
   'demo.badge': 'Demo mode',
   'demo.footer': 'Demo mode: data is saved in this browser only',
-  'demo.resetText': 'This is demo mode, so no email is sent. The password has been reset to demo123.',
-  'demo.tryTitle': 'Try a demo account',
-  'demo.tryText': 'One click signs you in. Open a second tab as another person to see the translated chat live.',
-  'demo.role.admin': 'Admin',
-  'demo.role.coordinator': 'Coordinator',
-  'demo.role.organiser': 'Organiser',
-  'demo.role.student': 'Student',
+  'demo.resetText': 'This is demo mode, so no email is sent. The password has been reset to dem123.',
 
   // ---------- auth ----------
   'auth.backToLogin': 'Back to sign in',

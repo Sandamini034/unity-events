@@ -73,3 +73,14 @@ for (const [name, dict] of [['Sinhala', si], ['Tamil', ta]]) {
     assert.deepEqual(wrong, [])
   })
 }
+
+test('demo mode has exactly one login, an admin who also runs an institution', async () => {
+  const { buildSeed, DEMO_LOGIN } = await import('../src/lib/seed.js')
+  const s = buildSeed()
+  const logins = Object.entries(s._accounts)
+  assert.equal(logins.length, 1)
+  const [uid, acc] = logins[0]
+  assert.equal(acc.email, DEMO_LOGIN.email)
+  assert.equal(s.users[uid].role, 'admin')
+  assert.ok(s.institutions[s.users[uid].institutionId].coordinatorIds.includes(uid))
+})

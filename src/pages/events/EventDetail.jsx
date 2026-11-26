@@ -30,7 +30,7 @@ import { useDoc, useCollection } from '../../hooks/useData'
 import { useInstitutionMap } from '../../hooks/useEvents'
 import { Button, Badge, Tabs, PageLoader, EmptyState, Card, Modal, Textarea, InstitutionLogo } from '../../components/ui'
 import { EventBanner, StatusBadge } from '../../components/events/EventCard'
-import { canSeeEvent, eventRole, isEventOrganiser, isPast, cancelEvent, completeEvent, cancelRegistration } from '../../lib/api'
+import { canSeeEvent, eventRole, isAdmin, isEventOrganiser, isPast, cancelEvent, completeEvent, cancelRegistration } from '../../lib/api'
 import { EVENT_TYPES, REG_STATUS_BADGE } from '../../lib/constants'
 import { fmtDate, fmtTime } from '../../lib/utils'
 import { errorText } from '../../lib/errors'
@@ -103,7 +103,9 @@ export default function EventDetail() {
   const setTab = (v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })
 
   const deadlinePassed = event.deadline && event.deadline < Date.now()
-  const canRegister = user && !myReg && !organiser && event.status === 'published' && !past && !deadlinePassed && user.institutionId
+  // Admins organise every event, but can still sign up for events their own institution is not running
+  const runsIt = isAdmin(user) ? event.institutionIds?.includes(user.institutionId) : organiser
+  const canRegister = user && !myReg && !runsIt && event.status === 'published' && !past && !deadlinePassed && user.institutionId
 
   const share = async () => {
     const url = `${window.location.origin}/events/${event.id}`

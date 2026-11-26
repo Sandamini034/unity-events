@@ -32,21 +32,22 @@ npm run preview    # serve the production build on http://localhost:4173
 npm test           # unit tests (team generator, word filter, plans, translations)
 ```
 
-### Demo accounts
+### Demo login
 
-All demo accounts use the password **`demo123`**. The login page also has one-click buttons.
+Demo mode has one account:
 
-| Role | Email | Institution |
-| --- | --- | --- |
-| Platform admin | admin@unityevents.lk | — |
-| Coordinator | dilani@lighthouse.lk | Lighthouse Maha Vidyalaya, Galle (Sinhala) |
-| Organiser | priya@palmyrah.lk | Palmyrah Grove College, Jaffna (Tamil) |
-| Student | nimal@lighthouse.lk | Lighthouse Maha Vidyalaya, Galle |
-| Student | tharshan@palmyrah.lk | Palmyrah Grove College, Jaffna |
+- **Email:** lahiru.senadheera2002@gmail.com
+- **Password:** `dem123`
 
-**Try the translated chat:** open the app in two browser tabs, sign in as Nimal in one and
-Tharshan in the other (or use a private window), open the same event chat and send messages.
-Each person reads the other's messages in their own language, live.
+It is a platform admin who also coordinates Lighthouse Maha Vidyalaya (Galle), so this one
+account reaches every feature: the admin panel, managing the institution, creating events,
+reports, and also signing up for events, a QR ticket and a certificate. The other people in the
+sample data (students, teachers, other institutions) fill the events, teams and chats but cannot
+sign in. New accounts can still be created with **Sign up**.
+
+**Try the translated chat:** open an event chat (for example the inter-school sports meet) and
+switch the language at the top. Messages that others wrote in Sinhala, Tamil or English appear
+in the language you chose, with a button to see the original.
 
 To start again with fresh sample data, use **Profile → Reset demo data**.
 
@@ -88,7 +89,9 @@ To start again with fresh sample data, use **Profile → Reset demo data**.
 
 **The first admin:** sign up normally, then in the Firestore console open
 `users/<your uid>` and change `role` to `admin`. From then on you can approve institutions
-and manage the platform from the Admin page.
+and manage the platform from the Admin page. If that account also belongs to an institution
+(join or create one before changing the role), it can run that institution like a coordinator
+too, just like the demo login.
 
 Photos are resized in the browser and stored inside Firestore documents, so Firebase Storage
 is not needed.

@@ -7,9 +7,10 @@
 //   demo users and watch the translated chat update live.
 // - The signed-in user is kept per tab (sessionStorage).
 
-import { buildSeed } from '../seed'
+import { buildSeed, DEMO_LOGIN } from '../seed'
 
-const DB_KEY = 'unityevents:db:v1'
+// v2: one demo login instead of five. Bumping the key reloads the sample data.
+const DB_KEY = 'unityevents:db:v2'
 const SESSION_KEY = 'unityevents:session'
 
 let state = null
@@ -27,6 +28,11 @@ function load() {
   if (!state) {
     state = buildSeed()
     persist()
+    try {
+      localStorage.removeItem('unityevents:db:v1')
+    } catch {
+      /* ignore */
+    }
   }
   return state
 }
@@ -222,7 +228,9 @@ async function hash(text) {
 
 function currentSession() {
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY))
+    const s = JSON.parse(sessionStorage.getItem(SESSION_KEY))
+    // A session for an account that no longer exists (e.g. after the sample data changed) is dropped
+    return s && col('_accounts')[s.uid] ? s : null
   } catch {
     return null
   }
@@ -281,12 +289,12 @@ export const auth = {
     const key = email.trim().toLowerCase()
     const exists = Object.values(col('_accounts')).some((a) => a.email === key)
     if (!exists) throw new Error('auth/user-not-found')
-    // In demo mode there is no email; the password is reset to "demo123".
+    // In demo mode there is no email; the password is reset to the demo password.
     const entry = Object.entries(col('_accounts')).find(([, a]) => a.email === key)
-    col('_accounts')[entry[0]].password = await hash('demo123')
+    col('_accounts')[entry[0]].password = await hash(DEMO_LOGIN.password)
     delete col('_accounts')[entry[0]].plain
     persist()
-    return { demoPassword: 'demo123' }
+    return { demoPassword: DEMO_LOGIN.password }
   },
   async deleteAccount() {
     const s = currentSession()
