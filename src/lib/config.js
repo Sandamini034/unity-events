@@ -11,8 +11,11 @@ export const firebaseConfig = {
 }
 
 // When no Firebase keys are configured, the app runs in demo mode:
-// everything is stored in this browser and sample data is loaded.
+// everything is stored in this browser, starting empty apart from one login.
 export const IS_DEMO = !firebaseConfig.apiKey || !firebaseConfig.projectId
+
+// Use the Firebase Emulator Suite on this computer (for testing only)
+export const USE_EMULATORS = env.VITE_FIREBASE_EMULATORS === 'true'
 
 export const TRANSLATE_KEY = env.VITE_GOOGLE_TRANSLATE_API_KEY || ''
 export const TRANSLATION_PROVIDER =

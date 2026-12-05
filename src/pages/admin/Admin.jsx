@@ -71,6 +71,7 @@ function InstitutionsTab() {
     await setInstitutionStatus(user, inst, status)
     toast(t(`admin.inst.${status}`, { name: inst.name }))
   }
+  if (!data.length) return <Card><EmptyState icon={Building2} title={t('dir.none')} /></Card>
   return (
     <Card className="overflow-hidden">
       <ul className="divide-y divide-slate-100">

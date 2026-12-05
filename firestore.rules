@@ -100,8 +100,11 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if (coordinates(instId) || active()) && request.resource.data.plan == 'free';
       // Anyone sending a translated message increases the monthly usage counter.
-      // Plan changes and receipts are made by admins only (after payment is confirmed).
-      allow update: if (active() && changed().hasOnly(['usage'])) || isAdmin();
+      // A coordinator can move back to the Free plan at any time. Paid plan changes
+      // and receipts are made by admins only (after payment is confirmed).
+      allow update: if (active() && changed().hasOnly(['usage']))
+        || (coordinates(instId) && changed().hasOnly(['plan']) && request.resource.data.plan == 'free')
+        || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -169,7 +172,8 @@ service cloud.firestore {
     }
 
     match /announcements/{id} {
-      allow read: if signedIn();
+      // Guests can read the announcements of public events
+      allow read: if signedIn() || event(resource.data.eventId).get('audience', 'public') == 'public';
       allow create, update: if organises(request.resource.data.eventId);
       allow delete: if organises(resource.data.eventId);
     }
@@ -185,8 +189,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if active() && me().get('approved', false) == true && request.resource.data.senderId == uid();
       // Senders anonymise their own messages when deleting their account;
+      // anyone can add themselves to the list of people who reported a message;
       // organisers and admins can hide a message.
       allow update: if (resource.data.senderId == uid())
+        || (active() && changed().hasOnly(['reportedBy'])
+            && request.resource.data.reportedBy.toSet()
+                 .difference(resource.data.get('reportedBy', []).toSet()) == [uid()].toSet())
         || (isOrganiser() && changed().hasOnly(['removed', 'removedBy']))
         || isAdmin();
       allow delete: if isAdmin();

@@ -246,9 +246,11 @@ export default function Dashboard() {
     <div>
       <Hero />
 
-      {!user.institutionId && !isAdmin(user) && (
+      {!user.institutionId && (
         <div className="mb-6">
-          <Alert color="brand" icon={Building2} title={t('dash.noInstTitle')} className="mb-4">{t('dash.noInstText')}</Alert>
+          <Alert color="brand" icon={Building2} title={t(isAdmin(user) ? 'dash.adminNoInstTitle' : 'dash.noInstTitle')} className="mb-4">
+            {t(isAdmin(user) ? 'dash.adminNoInstText' : 'dash.noInstText')}
+          </Alert>
           <JoinOrRegister />
         </div>
       )}

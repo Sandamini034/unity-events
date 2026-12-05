@@ -20,7 +20,7 @@ export function ProfileFields({ form, set }) {
           <Input value={form.grade} onChange={(e) => set('grade', e.target.value)} placeholder={t('auth.gradePh')} />
         </Field>
         <Field label={t('auth.inviteCode')} hint={t('auth.inviteHint')}>
-          <Input value={form.inviteCode} onChange={(e) => set('inviteCode', e.target.value.toUpperCase())} placeholder="GALLE1" className="font-mono tracking-widest" />
+          <Input value={form.inviteCode} onChange={(e) => set('inviteCode', e.target.value.toUpperCase())} placeholder="ABC123" className="font-mono tracking-widest" />
         </Field>
       </div>
       <Checkbox checked={form.under18} onChange={(v) => set('under18', v)} label={t('auth.under18')} />

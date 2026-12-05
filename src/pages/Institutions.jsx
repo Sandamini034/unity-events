@@ -3,13 +3,21 @@ import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Building2, Search, MapPin } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { useAuth } from '../context/AuthContext'
 import { useCollection } from '../hooks/useData'
 import { PageHeader, Card, Input, Select, Badge, InstitutionLogo, EmptyState } from '../components/ui'
 import { INSTITUTION_TYPES } from '../lib/constants'
 
 export default function Institutions() {
   const { t } = useI18n()
-  const { data } = useCollection('institutions', [['status', '==', 'approved']])
+  const { institution } = useAuth()
+  const { data: approved } = useCollection('institutions', [['status', '==', 'approved']])
+  // Your own institution is listed too while it waits for an admin, with its status shown.
+  // Everyone else only sees it after it is approved.
+  const data = useMemo(
+    () => (institution && !approved.some((i) => i.id === institution.id) ? [...approved, institution] : approved),
+    [approved, institution],
+  )
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   // Every institution appears on equal terms: sorted by name, never by size or plan (F1)
@@ -47,12 +55,14 @@ export default function Institutions() {
                   <div className={`relative h-20 bg-gradient-to-br ${i.color}`}>
                     <div className="absolute -right-6 -top-6 size-24 rounded-full bg-white/15" />
                   </div>
-                  <div className="-mt-9 px-5 pb-5">
+                  {/* relative: keeps the logo above the banner instead of half hidden behind it */}
+                  <div className="relative -mt-9 px-5 pb-5">
                     <InstitutionLogo inst={i} size="lg" className="ring-4 ring-white" />
                     <p className="mt-3 font-bold text-slate-900 group-hover:text-brand-700">{i.name}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <Badge color="slate" icon={Icon}>{t(`instType.${i.type}`)}</Badge>
                       <span className="flex items-center gap-1"><MapPin className="size-3" /> {i.district}</span>
+                      {i.status !== 'approved' && <Badge color="amber">{t(`instStatus.${i.status}`)}</Badge>}
                     </div>
                     <p className="mt-3 line-clamp-2 text-sm text-slate-600">{i.description}</p>
                   </div>

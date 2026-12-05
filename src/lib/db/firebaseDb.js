@@ -4,10 +4,13 @@
 import { initializeApp } from 'firebase/app'
 import {
   getAuth,
+  connectAuthEmulator,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signOut as fbSignOut,
   sendPasswordResetEmail,
@@ -15,6 +18,7 @@ import {
 } from 'firebase/auth'
 import {
   initializeFirestore,
+  connectFirestoreEmulator,
   persistentLocalCache,
   persistentMultipleTabManager,
   collection,
@@ -33,7 +37,7 @@ import {
   arrayRemove,
   increment,
 } from 'firebase/firestore'
-import { firebaseConfig } from '../config'
+import { firebaseConfig, USE_EMULATORS } from '../config'
 
 const app = initializeApp(firebaseConfig)
 const fbAuth = getAuth(app)
@@ -43,6 +47,19 @@ const fbAuth = getAuth(app)
 const fs = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 })
+
+// Optional: use the Firebase Emulator Suite on this computer instead of the
+// real project (set VITE_FIREBASE_EMULATORS=true, then `npm run emulators`).
+if (USE_EMULATORS) {
+  connectAuthEmulator(fbAuth, 'http://127.0.0.1:9099', { disableWarnings: true })
+  connectFirestoreEmulator(fs, '127.0.0.1', 8080)
+}
+
+console.info(`[UnityEvents] Firebase project "${firebaseConfig.projectId}"${USE_EMULATORS ? ' (local emulators)' : ''}`)
+
+// If Google sign-in had to use a full-page redirect, finish it here.
+// onAuthStateChanged below then picks up the signed-in user.
+getRedirectResult(fbAuth).catch((e) => console.warn('Google sign-in redirect failed', e))
 
 const toDoc = (snap) => (snap.exists() ? { id: snap.id, ...snap.data() } : null)
 
@@ -142,8 +159,20 @@ export const auth = {
     return mapUser(cred.user)
   },
   async signInWithGoogle() {
-    const cred = await signInWithPopup(fbAuth, new GoogleAuthProvider())
-    return mapUser(cred.user)
+    const provider = new GoogleAuthProvider()
+    // Let people pick which Google account to use every time
+    provider.setCustomParameters({ prompt: 'select_account' })
+    try {
+      const cred = await signInWithPopup(fbAuth, provider)
+      return mapUser(cred.user)
+    } catch (e) {
+      // Some phones and in-app browsers block pop-ups: use a full-page redirect instead
+      if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-environment') {
+        await signInWithRedirect(fbAuth, provider)
+        return null
+      }
+      throw e
+    }
   },
   async signOut() {
     await fbSignOut(fbAuth)
@@ -151,6 +180,16 @@ export const auth = {
   async resetPassword(email) {
     await sendPasswordResetEmail(fbAuth, email.trim())
     return {}
+  },
+  // Firebase only lets someone delete their account shortly after signing in.
+  // Check this BEFORE deleting their data, so nothing is half-deleted.
+  assertRecentLogin() {
+    const last = Date.parse(fbAuth.currentUser?.metadata?.lastSignInTime || '')
+    if (!last || Date.now() - last > 4 * 60 * 1000) {
+      const err = new Error('auth/requires-recent-login')
+      err.code = 'auth/requires-recent-login'
+      throw err
+    }
   },
   async deleteAccount() {
     if (fbAuth.currentUser) await deleteUser(fbAuth.currentUser)

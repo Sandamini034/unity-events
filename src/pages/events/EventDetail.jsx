@@ -229,7 +229,8 @@ export default function EventDetail() {
         {tab === 'feedback' && <FeedbackTab {...tabProps} />}
       </motion.div>
 
-      <RegisterModal
+      {/* Guests can view a public event, but only signed-in people can register */}
+      {user && <RegisterModal
         open={registering}
         onClose={() => setRegistering(false)}
         event={event}
@@ -238,7 +239,7 @@ export default function EventDetail() {
           if (status !== 'waitlist') celebrate()
           toast(t(`event.regDone.${status}`), status === 'waitlist' ? 'info' : 'success')
         }}
-      />
+      />}
 
       <Modal
         open={cancelOpen}

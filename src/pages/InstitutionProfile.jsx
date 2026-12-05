@@ -16,7 +16,10 @@ export default function InstitutionProfile() {
   const { t } = useI18n()
   const { data: inst, loading } = useDoc('institutions', id)
   const { map: instMap } = useInstitutionMap()
-  const { data: events } = useCollection('events', [['institutionIds', 'array-contains', id]])
+  // Guests may only read public events, so for them ask for those and pick this institution's here
+  const { data: linked } = useCollection('events', [['institutionIds', 'array-contains', id]], { enabled: !!user })
+  const { data: publicEvents } = useCollection('events', [['audience', '==', 'public']], { enabled: !user })
+  const events = user ? linked : publicEvents.filter((e) => e.institutionIds?.includes(id))
   if (loading) return <PageLoader />
   if (!inst || (inst.status !== 'approved' && user?.role !== 'admin' && user?.institutionId !== id)) return <Card><EmptyState icon={Building2} title={t('dir.notFound')} /></Card>
 
@@ -38,9 +41,10 @@ export default function InstitutionProfile() {
           <div className="absolute -right-10 -top-10 size-56 animate-float rounded-full bg-white/15" />
           <div className="absolute bottom-0 left-1/3 size-32 animate-float-slow rounded-full bg-white/10" />
         </div>
-        <div className="-mt-14 flex flex-col gap-4 px-6 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        {/* Only the logo overlaps the banner, so the name is never hidden behind it */}
+        <div className="relative flex flex-col gap-4 px-6 pb-6 pt-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <InstitutionLogo inst={inst} size="xl" className="ring-4 ring-white" />
+            <InstitutionLogo inst={inst} size="xl" className="-mt-16 ring-4 ring-white" />
             <div>
               <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{inst.name}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">

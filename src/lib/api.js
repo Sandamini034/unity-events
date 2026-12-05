@@ -111,9 +111,11 @@ export async function joinInstitution(user, code) {
   if (!inst) throw new Error('err.invalidCode')
   const usage = await getUsage(inst.id)
   if (usage.members >= usage.plan.members) throw new Error('err.memberLimit')
-  // Students under 18 must be approved by a teacher before they can register or chat
-  const approved = !user.under18
-  await db.update('users', user.id, { institutionId: inst.id, approved, role: 'participant' })
+  // Students under 18 must be approved by a teacher before they can register or chat.
+  // An admin who joins keeps the admin role.
+  const admin = isAdmin(user)
+  const approved = admin || !user.under18
+  await db.update('users', user.id, { institutionId: inst.id, approved, role: admin ? 'admin' : 'participant' })
   if (!approved) {
     await notify(inst.coordinatorIds || [], 'approval', 'n.approval', { name: user.name }, '/manage?tab=members')
   }
@@ -138,6 +140,12 @@ export async function registerInstitution(user, data) {
     createdAt: Date.now(),
   })
   await db.set('subscriptions', id, { institutionId: id, plan: 'free', status: 'active', usage: {}, receipts: [] })
+  if (isAdmin(user)) {
+    // An admin keeps the admin role and approves their own institution straight away
+    await db.update('users', user.id, { institutionId: id, approved: true })
+    await setInstitutionStatus(user, { id, name: data.name.trim(), coordinatorIds: [user.id] }, 'approved')
+    return id
+  }
   await db.update('users', user.id, { institutionId: id, role: 'coordinator', approved: true })
   const admins = await db.list('users', [['role', '==', 'admin']])
   await notify(admins.map((a) => a.id), 'admin', 'n.newInstitution', { name: data.name }, '/admin?tab=institutions')

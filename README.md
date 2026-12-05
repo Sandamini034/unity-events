@@ -21,8 +21,8 @@ npm run dev        # opens http://localhost:5173
 ```
 
 With no `.env` file the app starts in **demo mode**: everything is stored in your browser
-(localStorage) and sample institutions, events, teams, chats and results are loaded, so you
-can try every feature without setting up Firebase.
+(localStorage), so you can try every feature without setting up Firebase. The app starts
+empty: there are no sample institutions, events, chats or other data, only the demo login.
 
 Other scripts:
 
@@ -39,17 +39,15 @@ Demo mode has one account:
 - **Email:** lahiru.senadheera2002@gmail.com
 - **Password:** `dem123`
 
-It is a platform admin who also coordinates Lighthouse Maha Vidyalaya (Galle), so this one
+It is a platform admin. To create events, register your institution (or join one with an
+invite code) from the dashboard: because you are an admin it is approved straight away, and you
+keep the admin role while running the institution like a coordinator. From there this one
 account reaches every feature: the admin panel, managing the institution, creating events,
-reports, and also signing up for events, a QR ticket and a certificate. The other people in the
-sample data (students, teachers, other institutions) fill the events, teams and chats but cannot
-sign in. New accounts can still be created with **Sign up**.
+reports, and also signing up for events, a QR ticket and a certificate. New accounts can be
+created with **Sign up**, for example to try the translated chat with a second person in
+another tab.
 
-**Try the translated chat:** open an event chat (for example the inter-school sports meet) and
-switch the language at the top. Messages that others wrote in Sinhala, Tamil or English appear
-in the language you chose, with a button to see the original.
-
-To start again with fresh sample data, use **Profile → Reset demo data**.
+To clear everything and start again from an empty app, use **Profile → Reset demo data**.
 
 ---
 
@@ -80,18 +78,21 @@ To start again with fresh sample data, use **Profile → Reset demo data**.
 
 ## Using Firebase (real accounts and shared data)
 
-1. Create a project in the [Firebase console](https://console.firebase.google.com).
-2. **Authentication → Sign-in method:** enable **Email/Password** and **Google**.
-3. **Firestore Database:** create a database (production mode).
-4. **Project settings → Your apps:** add a Web app and copy its config values.
-5. Copy `.env.example` to `.env` and fill in the `VITE_FIREBASE_*` values.
-6. Restart `npm run dev`. The demo badge disappears and the app uses Firebase.
+**Full step-by-step guide: [FIREBASE_SETUP.md](FIREBASE_SETUP.md)** (about 20 minutes, free Spark plan).
 
-**The first admin:** sign up normally, then in the Firestore console open
-`users/<your uid>` and change `role` to `admin`. From then on you can approve institutions
-and manage the platform from the Admin page. If that account also belongs to an institution
-(join or create one before changing the role), it can run that institution like a coordinator
-too, just like the demo login.
+In short:
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com) and add a **Web app**.
+2. **Authentication → Sign-in method:** enable **Email/Password** and **Google**.
+3. **Firestore:** create a database (Standard edition, production mode), then paste
+   `firestore.rules` into its **Rules** tab and **Publish**.
+4. Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values.
+5. Restart `npm run dev`. The "Demo mode" badge disappears and the app uses Firebase.
+
+**The first admin:** sign up normally (register your institution at the same time), then in
+the Firestore console open `users/<your uid>` and change `role` to `admin`. From then on you
+can approve institutions and manage the platform from the Admin page, and run your own
+institution like a coordinator too, just like the demo login.
 
 Photos are resized in the browser and stored inside Firestore documents, so Firebase Storage
 is not needed.
@@ -112,14 +113,14 @@ on each message, so the same message is never translated twice.
 ### Deploy
 
 ```bash
-npm install -g firebase-tools
-firebase login
-firebase use --add            # choose your project
-npm run build
-firebase deploy               # deploys the Firestore rules and the site
+npm install -g firebase-tools   # once per computer
+firebase login                  # once per computer
+firebase use --add              # once: choose your project, alias "default"
+npm run deploy                  # checks .env.local, builds, deploys the site and the Firestore rules
 ```
 
 `firebase.json` serves `dist/` with a rewrite to `index.html`, so deep links work.
+See Step 10 of [FIREBASE_SETUP.md](FIREBASE_SETUP.md) for the details and Windows tips.
 
 ---
 
@@ -128,11 +129,15 @@ firebase deploy               # deploys the Firestore rules and the site
 - `npm test` runs the unit tests in `tests/` with Node's built-in test runner. They cover
   the mixed-team generator, the word filter, plan limits and that every English text has a
   Sinhala and Tamil translation with the same placeholders.
-- `firestore.rules` is a solid starting point that matches how the app writes data. Before a
-  real pilot, test and tighten it with the
-  [Firebase Emulator Suite](https://firebase.google.com/docs/emulator-suite)
-  (`firebase emulators:start`). Note that guests (not signed in) can see public events and
-  the institution directory; everything else needs an account.
+- `firestore.rules` matches how the app writes data. It was checked end to end against the
+  [Firebase Emulator Suite](https://firebase.google.com/docs/emulator-suite): sign-up, invite
+  codes, under-18 approval, joint events, registration and waiting list, chat and reports,
+  check-in, teams, results, feedback, plans and the admin panel, with every page opened by
+  every role and no permission errors. To run the app against the emulators yourself
+  (needs Java), set `VITE_FIREBASE_EMULATORS=true` with a project id such as
+  `demo-unityevents` in `.env.local`, then run `npm run emulators` and `npm run dev`.
+  Guests (not signed in) can see public events, their announcements and the institution
+  directory; everything else needs an account.
 
 ---
 
@@ -152,7 +157,7 @@ src/
     translate.js          Google Translation / MyMemory with caching
     moderation.js         trilingual word filter
     plans.js              plan limits and usage meters
-    seed.js               sample data for demo mode
+    seed.js               starting data for demo mode (just the demo login)
     festivals.js          cultural calendar data
   components/             layout (header, sidebar, language switcher) and UI kit
   pages/                  landing, auth, dashboard, events and their tabs, calendar,

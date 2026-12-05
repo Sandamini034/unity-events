@@ -59,7 +59,8 @@ function NavItem({ item, onClick }) {
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors',
+          // Tighter rows on short screens so every menu item (Admin too) fits without scrolling
+          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors [@media(max-height:760px)]:py-1.5',
           isActive ? 'text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
         )
       }
@@ -101,14 +102,15 @@ function Sidebar({ onNavigate }) {
         ))}
         {manage.length > 0 && (
           <>
-            <p className="px-3 pb-1 pt-5 text-[11px] font-bold uppercase tracking-wider text-slate-400">{t('nav.manageSection')}</p>
+            <p className="px-3 pb-1 pt-5 text-[11px] font-bold uppercase tracking-wider text-slate-400 [@media(max-height:760px)]:pt-3">{t('nav.manageSection')}</p>
             {manage.map((it) => (
               <NavItem key={it.to} item={it} onClick={onNavigate} />
             ))}
           </>
         )}
       </nav>
-      <div className="m-3 rounded-2xl bg-gradient-to-br from-brand-600 via-fuchsia-500 to-orange-400 p-4 text-white shadow-glow">
+      {/* Decorative card: hidden on short screens so it never covers menu items */}
+      <div className="m-3 rounded-2xl bg-gradient-to-br from-brand-600 via-fuchsia-500 to-orange-400 p-4 text-white shadow-glow [@media(max-height:900px)]:hidden">
         <p className="text-sm font-bold">{t('nav.tagline')}</p>
         <p className="mt-1 text-xs text-white/85">{t('nav.taglineSub')}</p>
       </div>

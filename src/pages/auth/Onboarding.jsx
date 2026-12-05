@@ -8,7 +8,7 @@ import { Button, Field, Input, PageLoader, Card } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
 import { useToast } from '../../components/ui/Toast'
-import { createProfile, joinInstitution, registerInstitution } from '../../lib/api'
+import { createProfile, joinInstitution, registerInstitution, isAdmin } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 
 function CompleteProfile() {
@@ -74,7 +74,8 @@ export function JoinOrRegister({ onDone }) {
     setError('')
     try {
       await registerInstitution(user, { name: form.instName, type: form.instType, district: form.instDistrict, description: form.instDescription, logo: form.instLogo, color: form.instColor })
-      toast(t('onb.registered'))
+      // An admin's own institution is approved straight away
+      toast(isAdmin(user) ? t('n.instApproved.body', { name: form.instName.trim() }) : t('onb.registered'))
       onDone?.()
     } catch (err) {
       setError(errorText(t, err))
@@ -94,7 +95,7 @@ export function JoinOrRegister({ onDone }) {
         </div>
         <form onSubmit={join} className="space-y-3">
           <Field label={t('auth.inviteCode')}>
-            <Input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="font-mono text-lg tracking-[0.3em]" placeholder="GALLE1" />
+            <Input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="font-mono text-lg tracking-[0.3em]" placeholder="ABC123" />
           </Field>
           <Button type="submit" className="w-full" loading={busy === 'join'}>{t('onb.join')}</Button>
         </form>

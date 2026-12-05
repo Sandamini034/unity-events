@@ -83,7 +83,16 @@ function Hero() {
             <Sparkles className="size-4" /> {t('landing.badge')}
           </motion.div>
           <h1 className="text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-            <span className="relative inline-block h-[1.15em] min-w-[6ch] overflow-hidden align-bottom">
+            {/* Rotating greeting. Sinhala and Tamil letters reach much higher and lower than
+                English ones, so every greeting also sits invisibly in the same grid cell: the
+                box is always as tall as the tallest greeting, nothing gets cut off, and the
+                baseline (and the title below it) stays put while the words change. */}
+            <span className="relative grid items-baseline overflow-hidden">
+              {GREETINGS.map((x) => (
+                <span key={x.lang} lang={x.lang} aria-hidden="true" className="invisible col-start-1 row-start-1">
+                  {x.text}
+                </span>
+              ))}
               <AnimatePresence mode="wait">
                 <motion.span
                   key={g}
@@ -92,13 +101,12 @@ function Hero() {
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: '-100%', opacity: 0 }}
                   transition={{ duration: 0.45, ease: 'easeOut' }}
-                  className="text-gradient inline-block"
+                  className="text-gradient col-start-1 row-start-1 justify-self-start"
                 >
                   {GREETINGS[g].text}
                 </motion.span>
               </AnimatePresence>
             </span>
-            <br />
             {t('landing.title')}
           </h1>
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-5 max-w-xl text-lg text-slate-600">

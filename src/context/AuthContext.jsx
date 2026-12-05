@@ -54,6 +54,7 @@ export function AuthProvider({ children }) {
     signOut: auth.signOut,
     resetPassword: auth.resetPassword,
     deleteAccount: auth.deleteAccount,
+    assertRecentLogin: auth.assertRecentLogin,
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

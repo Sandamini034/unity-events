@@ -183,7 +183,9 @@ export default function Reports() {
             <Card className="h-full">
               <CardHeader title={t('rep.chartAttendance')} subtitle={t('rep.chartAttendanceSub')} icon={BarChart3} action={<Button size="xs" variant="ghost" icon={Table2} onClick={() => setTable((v) => !v)}>{table ? t('rep.chart') : t('rep.table')}</Button>} />
               <div className="p-4">
-                {table ? (
+                {!data.perEvent.length ? (
+                  <p className="flex h-72 items-center justify-center text-sm text-slate-500">{t('rep.noData')}</p>
+                ) : table ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>

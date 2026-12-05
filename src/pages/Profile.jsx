@@ -14,7 +14,7 @@ import { downloadFile, fmtDate } from '../lib/utils'
 import { errorText } from '../lib/errors'
 
 export default function Profile() {
-  const { user, institution, deleteAccount, resetPassword, signOut } = useAuth()
+  const { user, institution, deleteAccount, assertRecentLogin, resetPassword, signOut } = useAuth()
   const { t, lang, setLang } = useI18n()
   const toast = useToast()
   const navigate = useNavigate()
@@ -73,12 +73,13 @@ export default function Profile() {
   const removeAccount = async () => {
     setDeleting(true)
     try {
+      // Firebase asks for a recent sign-in: check first so nothing is half-deleted
+      assertRecentLogin()
       await deleteMyData(user)
       await deleteAccount()
       toast(t('profile.deleted'))
       navigate('/', { replace: true })
     } catch (err) {
-      // Firebase asks for a recent sign-in before deleting an account
       toast(errorText(t, err), 'error')
       setDeleting(false)
     }

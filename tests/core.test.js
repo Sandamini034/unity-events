@@ -74,7 +74,7 @@ for (const [name, dict] of [['Sinhala', si], ['Tamil', ta]]) {
   })
 }
 
-test('demo mode has exactly one login, an admin who also runs an institution', async () => {
+test('demo mode has exactly one login, a platform admin', async () => {
   const { buildSeed, DEMO_LOGIN } = await import('../src/lib/seed.js')
   const s = buildSeed()
   const logins = Object.entries(s._accounts)
@@ -82,5 +82,17 @@ test('demo mode has exactly one login, an admin who also runs an institution', a
   const [uid, acc] = logins[0]
   assert.equal(acc.email, DEMO_LOGIN.email)
   assert.equal(s.users[uid].role, 'admin')
-  assert.ok(s.institutions[s.users[uid].institutionId].coordinatorIds.includes(uid))
+  assert.equal(s.users[uid].approved, true)
+})
+
+test('demo mode starts with no sample data', async () => {
+  const { buildSeed, COLLECTIONS } = await import('../src/lib/seed.js')
+  const s = buildSeed()
+  for (const name of COLLECTIONS) {
+    const docs = Object.keys(s[name])
+    if (name === 'users') assert.deepEqual(docs, Object.keys(s._accounts), 'only the demo login has a profile')
+    else assert.deepEqual(docs, [], `${name} should start empty`)
+  }
+  const [uid] = Object.keys(s._accounts)
+  assert.equal(s.users[uid].institutionId, null)
 })

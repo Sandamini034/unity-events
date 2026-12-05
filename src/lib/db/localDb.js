@@ -4,13 +4,15 @@
 //
 // - Data is shared between tabs of the same browser (localStorage + the
 //   `storage` event), so you can open two tabs, sign in as two different
-//   demo users and watch the translated chat update live.
+//   users and watch the translated chat update live.
 // - The signed-in user is kept per tab (sessionStorage).
 
 import { buildSeed, DEMO_LOGIN } from '../seed'
 
-// v2: one demo login instead of five. Bumping the key reloads the sample data.
-const DB_KEY = 'unityevents:db:v2'
+// v3: no sample data, the app starts empty apart from the demo login.
+// Bumping the key replaces whatever an older version saved in this browser.
+const DB_KEY = 'unityevents:db:v3'
+const OLD_DB_KEYS = ['unityevents:db:v1', 'unityevents:db:v2']
 const SESSION_KEY = 'unityevents:session'
 
 let state = null
@@ -29,7 +31,7 @@ function load() {
     state = buildSeed()
     persist()
     try {
-      localStorage.removeItem('unityevents:db:v1')
+      OLD_DB_KEYS.forEach((k) => localStorage.removeItem(k))
     } catch {
       /* ignore */
     }
@@ -296,6 +298,7 @@ export const auth = {
     persist()
     return { demoPassword: DEMO_LOGIN.password }
   },
+  assertRecentLogin() {},
   async deleteAccount() {
     const s = currentSession()
     if (s) {
@@ -314,7 +317,7 @@ export function resetDemoData() {
 }
 
 export async function seedPasswordHashes() {
-  // seed.js stores plain demo passwords; hash them on first load
+  // seed.js stores the demo password in plain text; hash it on first load
   const accounts = col('_accounts')
   let changed = false
   for (const acc of Object.values(accounts)) {

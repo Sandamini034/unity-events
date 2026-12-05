@@ -97,10 +97,10 @@ export default function ParticipantsTab({ event, regs, instMap }) {
                         {r.userName}
                         {r.teamName && <span className="ml-2 text-xs font-normal text-slate-500">· {t('part.teamLabel', { name: r.teamName })}</span>}
                       </p>
-                      <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
+                      <div className="flex items-center gap-1.5 truncate text-xs text-slate-500">
                         <InstitutionLogo inst={instMap[r.institutionId]} size="sm" className="!size-5 !rounded-md !text-[11px]" />
                         {instMap[r.institutionId]?.name} · {fmtDate(r.createdAt, lang)}
-                      </p>
+                      </div>
                       {Object.keys(r.answers || {}).length > 0 && (
                         <p className="mt-1 truncate text-xs text-slate-500">
                           {(event.customQuestions || []).filter((qq) => r.answers[qq.id]).map((qq) => `${qq.label}: ${r.answers[qq.id]}`).join(' · ')}
