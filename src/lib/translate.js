@@ -1,0 +1,82 @@
+// Translation service (F6, F8, section 10.4).
+// A message is translated ONCE, when it is sent, into the other two
+// languages, and the translations are saved with it.
+
+import { TRANSLATE_KEY, TRANSLATION_PROVIDER, LANGS } from './config'
+
+// Detect the language from the script used. Sinhala and Tamil have their
+// own Unicode blocks, so this is reliable for the three languages we support.
+export function detectLanguage(text = '') {
+  let si = 0
+  let ta = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0)
+    if (c >= 0x0d80 && c <= 0x0dff) si++
+    else if (c >= 0x0b80 && c <= 0x0bff) ta++
+  }
+  if (si === 0 && ta === 0) return 'en'
+  return si >= ta ? 'si' : 'ta'
+}
+
+async function googleTranslate(text, from, to) {
+  const res = await fetch(
+    `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(TRANSLATE_KEY)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: text, source: from, target: to, format: 'text' }),
+    },
+  )
+  if (!res.ok) throw new Error('Translation failed: ' + res.status)
+  const json = await res.json()
+  return decodeEntities(json.data.translations[0].translatedText)
+}
+
+const MM_CODES = { en: 'en-GB', si: 'si-LK', ta: 'ta-LK' }
+async function myMemoryTranslate(text, from, to) {
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${MM_CODES[from]}|${MM_CODES[to]}`
+  const res = await fetch(url)
+  if (!res.ok) throw new Error('Translation failed: ' + res.status)
+  const json = await res.json()
+  const out = json?.responseData?.translatedText
+  if (!out || json.responseStatus !== 200 || /MYMEMORY WARNING/i.test(out)) throw new Error('No translation')
+  return decodeEntities(out)
+}
+
+function decodeEntities(s) {
+  if (typeof document === 'undefined') return s
+  const el = document.createElement('textarea')
+  el.innerHTML = s
+  return el.value
+}
+
+/**
+ * Translate text into all three languages.
+ * @returns {Promise<{original: string, translations: {en,si,ta}, failed: boolean}>}
+ */
+export async function translateAll(text, from = detectLanguage(text)) {
+  const translations = { [from]: text }
+  let failed = false
+  const targets = LANGS.filter((l) => l !== from)
+  await Promise.all(
+    targets.map(async (to) => {
+      try {
+        if (TRANSLATION_PROVIDER === 'none') throw new Error('off')
+        translations[to] =
+          TRANSLATION_PROVIDER === 'google'
+            ? await googleTranslate(text, from, to)
+            : await myMemoryTranslate(text, from, to)
+      } catch {
+        failed = true
+        translations[to] = null
+      }
+    }),
+  )
+  return { original: from, translations, failed }
+}
+
+// Pick the best text for a reader
+export function textFor(item, lang) {
+  if (!item) return ''
+  return item.translations?.[lang] || item.text || ''
+}

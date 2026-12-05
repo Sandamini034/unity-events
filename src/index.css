@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Sinhala", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Noto Sans Sinhala", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -8px rgb(15 23 42 / 0.10);
+  --shadow-glow: 0 10px 40px -10px rgb(124 58 237 / 0.45);
+
+  --animate-float: float 8s ease-in-out infinite;
+  --animate-float-slow: float 14s ease-in-out infinite;
+  --animate-shimmer: shimmer 2.2s linear infinite;
+  --animate-gradient: gradient 10s ease infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(24px, -30px) scale(1.06); }
+    66% { transform: translate(-18px, 16px) scale(0.96); }
+  }
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(0); }
+    20% { transform: rotate(-14deg); }
+    40% { transform: rotate(12deg); }
+    60% { transform: rotate(-8deg); }
+    80% { transform: rotate(4deg); }
+  }
+  @keyframes gradient {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+    font-feature-settings: "ss01";
+  }
+  /* Sinhala and Tamil glyphs need a little more line height to stay readable */
+  :lang(si), :lang(ta) { line-height: 1.7; }
+  ::selection { @apply bg-brand-200 text-brand-900; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-slate-200/70 bg-white shadow-soft;
+  }
+  .input {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition
+           focus:border-brand-400 focus:ring-4 focus:ring-brand-100 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-slate-700;
+  }
+  .text-gradient {
+    @apply bg-gradient-to-r from-brand-600 via-fuchsia-500 to-orange-400 bg-clip-text text-transparent;
+  }
+  .bg-mesh {
+    background-color: #f8fafc;
+    background-image:
+      radial-gradient(at 12% 8%, rgb(196 181 253 / 0.35) 0, transparent 45%),
+      radial-gradient(at 88% 4%, rgb(253 186 116 / 0.28) 0, transparent 40%),
+      radial-gradient(at 70% 90%, rgb(94 234 212 / 0.22) 0, transparent 45%);
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #f1f5f9 0, #e2e8f0 40px, #f1f5f9 80px);
+    background-size: 800px 100%;
+    @apply animate-shimmer rounded-lg;
+  }
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}
