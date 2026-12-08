@@ -124,8 +124,10 @@ service cloud.firestore {
         && request.resource.data.hostInstitutionId == me().institutionId;
       // Organisers of the event edit it. A coordinator accepting an invitation
       // adds their own institution to institutionIds.
+      // Only the lead (host) institution gives or removes per-event organiser access.
       allow update: if isAdmin()
-        || (isOrganiser() && me().institutionId in resource.data.get('institutionIds', []))
+        || (isOrganiser() && me().institutionId in resource.data.get('institutionIds', [])
+            && (!changed().hasAny(['memberOrganiserIds']) || me().institutionId == resource.data.hostInstitutionId))
         || (isOrganiser() && me().institutionId in request.resource.data.get('institutionIds', [])
             && changed().hasOnly(['coOrganiserIds', 'institutionIds', 'visibleTo']));
       allow delete: if isAdmin();
@@ -139,9 +141,15 @@ service cloud.firestore {
     }
 
     // ---------- event tasks (F4) ----------
-    // Only the event's organisers add, assign and delete tasks. A task goes either to
-    // one of the event's organising institutions, or to one person whose registration
-    // for the event is approved. That person can see the task and tick it off, nothing else.
+    // The event's organisers, and registered members the lead organiser gave organiser
+    // access for this event only (memberOrganiserIds on the event), add, assign and
+    // delete tasks. A task goes either to one of the event's organising institutions,
+    // or to one person whose registration for the event is approved. That person sees
+    // only their own tasks and can change their status and post updates, nothing else.
+    function managesTasks(eventId) {
+      return organises(eventId)
+        || (active() && uid() in event(eventId).get('memberOrganiserIds', []));
+    }
     function validAssignee(t) {
       return (t.get('assigneeId', null) == null
               && t.get('institutionId', null) in event(t.eventId).get('institutionIds', []))
@@ -150,18 +158,29 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.eventId == t.eventId
             && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.status == 'approved');
     }
+    // Updates can only be added at the end, one at a time, in the writer's own name
+    function addsOneUpdate() {
+      let before = resource.data.get('updates', []);
+      let after = request.resource.data.get('updates', []);
+      // (a [0:0] slice is an error in the rules language, so an empty list is checked apart)
+      return after.size() == before.size() + 1
+        && (before.size() == 0 || after[0:before.size()] == before)
+        && after[before.size()].by == uid();
+    }
     match /tasks/{taskId} {
       allow read: if (signedIn() && resource.data.get('assigneeId', null) == uid())
-        || organises(resource.data.eventId);
-      allow create: if organises(request.resource.data.eventId)
+        || managesTasks(resource.data.eventId);
+      allow create: if managesTasks(request.resource.data.eventId)
         && request.resource.data.createdBy == uid()
         && validAssignee(request.resource.data);
-      allow update: if (organises(resource.data.eventId)
+      allow update: if (managesTasks(resource.data.eventId)
           && request.resource.data.eventId == resource.data.eventId
           && (!changed().hasAny(['assigneeId', 'registrationId', 'institutionId']) || validAssignee(request.resource.data)))
         || (active() && resource.data.get('assigneeId', null) == uid()
-            && changed().hasOnly(['done', 'doneAt']));
-      allow delete: if organises(resource.data.eventId);
+            && changed().hasOnly(['status', 'done', 'doneAt', 'updates', 'updatedAt'])
+            && request.resource.data.get('status', 'todo') in ['todo', 'doing', 'done']
+            && (!changed().hasAny(['updates']) || addsOneUpdate()));
+      allow delete: if managesTasks(resource.data.eventId);
     }
 
     // ---------- registration, check-in and feedback (F5, F12, F14) ----------

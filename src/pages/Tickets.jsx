@@ -11,9 +11,9 @@ import { PageHeader, Card, Badge, Button, EmptyState, Tabs, Modal } from '../com
 import { EventBanner, OrganiserLogos } from '../components/events/EventCard'
 import { REG_STATUS_BADGE } from '../lib/constants'
 import { isPast } from '../lib/api'
-import { byCreated } from '../lib/tasks'
-import { MyTaskList } from '../components/events/TaskList'
-import { fmtDate, fmtTime } from '../lib/utils'
+import { byCreated, sortTasks, statusOf } from '../lib/tasks'
+import { TaskStatusBadge, DueBadge } from '../components/events/TaskList'
+import { fmtDate, fmtTime, cn } from '../lib/utils'
 
 function TicketCard({ reg, event, instMap, index, onExpand, tasks = [] }) {
   const { t, lang } = useI18n()
@@ -37,9 +37,18 @@ function TicketCard({ reg, event, instMap, index, onExpand, tasks = [] }) {
             {tasks.length > 0 && (
               <div className="mt-2 rounded-2xl bg-brand-50/60 p-3 ring-1 ring-brand-100">
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-brand-700">
-                  <ListTodo className="size-4" /> {t('task.mine')} · {tasks.filter((x) => x.done).length}/{tasks.length}
+                  <ListTodo className="size-4" /> {t('task.mine')} · {tasks.filter((x) => statusOf(x) === 'done').length}/{tasks.length}
                 </p>
-                <MyTaskList tasks={tasks} />
+                <ul className="space-y-1.5">
+                  {sortTasks(tasks).map((task) => (
+                    <li key={task.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+                      <span className={cn('min-w-0 flex-1 break-words text-sm font-medium', statusOf(task) === 'done' ? 'text-slate-400 line-through' : 'text-slate-800')}>{task.title}</span>
+                      <DueBadge task={task} />
+                      <TaskStatusBadge task={task} />
+                    </li>
+                  ))}
+                </ul>
+                <Button size="sm" variant="soft" icon={ListTodo} className="mt-2" to={`/events/${event.id}?tab=tasks`}>{t('task.openTasks')}</Button>
               </div>
             )}
             {past && reg.checkInTime && (

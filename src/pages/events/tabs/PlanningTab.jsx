@@ -1,131 +1,14 @@
-import { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Handshake, Plus, Mail, Check, ListTodo, Trash2, Crown, ShieldCheck, Clock, X, Lock } from 'lucide-react'
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { Handshake, Mail, Check, ListTodo, Crown, ShieldCheck, Clock, X } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext'
 import { useI18n } from '../../../i18n'
 import { useToast } from '../../../components/ui/Toast'
 import { useCollection } from '../../../hooks/useData'
-import { Card, CardHeader, Button, Input, Select, Badge, ProgressBar, InstitutionLogo, Avatar } from '../../../components/ui'
-import { TaskTick } from '../../../components/events/TaskList'
-import { inviteInstitution, removeCoOrganiser, addTask, deleteTask, moveOldTasks } from '../../../lib/api'
-import { assignableRegs, byCreated } from '../../../lib/tasks'
-import { errorText } from '../../../lib/errors'
-import { cn } from '../../../lib/utils'
+import { Card, CardHeader, Button, Select, Badge, InstitutionLogo } from '../../../components/ui'
+import { inviteInstitution, removeCoOrganiser } from '../../../lib/api'
 
-// Only the event's organisers see this tab, so only they can add, assign and delete tasks.
-// A task goes to an organising institution or to one registered (approved) participant.
-function Tasks({ event, instMap, regs }) {
-  const { user } = useAuth()
-  const { t } = useI18n()
-  const toast = useToast()
-  const { data: tasks } = useCollection('tasks', [['eventId', '==', event.id]], { sort: byCreated })
-  const people = assignableRegs(regs)
-  const ownInst = event.institutionIds.includes(user.institutionId) ? user.institutionId : event.hostInstitutionId
-  const [title, setTitle] = useState('')
-  const [assignTo, setAssignTo] = useState(`inst:${ownInst}`)
-  const [busy, setBusy] = useState(false)
-  const done = tasks.filter((x) => x.done).length
-
-  // Tasks used to live inside the event document: move them over once
-  const oldTasks = event.tasks?.length || 0
-  useEffect(() => {
-    if (oldTasks) moveOldTasks(user, event)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event.id, oldTasks])
-
-  const add = async (e) => {
-    e.preventDefault()
-    const text = title.trim()
-    if (!text || busy) return
-    setBusy(true)
-    // Clear the box straight away, so the next task can be typed while this one saves
-    setTitle('')
-    try {
-      await addTask(user, event, { title: text, assignTo, regs })
-      const reg = assignTo.startsWith('reg:') && people.find((r) => `reg:${r.id}` === assignTo)
-      toast(reg ? t('task.assigned', { name: reg.userName }) : t('task.added'))
-    } catch (err) {
-      setTitle(text)
-      toast(errorText(t, err), 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader title={t('plan.tasks')} subtitle={t('plan.tasksSub')} icon={ListTodo} action={<Badge color="brand">{done}/{tasks.length}</Badge>} />
-      <div className="p-5">
-        <ProgressBar value={done} max={tasks.length || 1} color="from-emerald-400 to-teal-500" className="mb-4" label={t('plan.tasks')} />
-        {tasks.length === 0 && <p className="rounded-2xl bg-slate-50 p-4 text-center text-sm text-slate-500">{t('task.empty')}</p>}
-        <ul className="space-y-2">
-          <AnimatePresence initial={false}>
-            {tasks.map((task) => {
-              const person = !!task.assigneeId
-              const stillIn = !person || people.some((r) => r.userId === task.assigneeId)
-              return (
-                <motion.li key={task.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl p-3 ring-1 transition sm:flex-nowrap', task.done ? 'bg-emerald-50/60 ring-emerald-100' : 'bg-white ring-slate-200')}>
-                  <TaskTick task={task} />
-                  <span className={cn('min-w-0 flex-1 break-words text-sm font-medium', task.done ? 'text-slate-400 line-through' : 'text-slate-800')}>{task.title}</span>
-                  {person ? (
-                    <span className="order-last flex w-full items-center gap-1.5 pl-9 sm:order-none sm:w-auto sm:pl-0">
-                      <span className="flex max-w-full items-center gap-1.5 rounded-full bg-sky-50 py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-100" title={t('task.participant')}>
-                        <Avatar name={task.assigneeName} size="xs" />
-                        <span className="truncate">{task.assigneeName}</span>
-                      </span>
-                      {!stillIn && <Badge color="amber">{t('task.notRegistered')}</Badge>}
-                    </span>
-                  ) : (
-                    <span className="order-last flex w-full items-center pl-9 sm:order-none sm:w-auto sm:pl-0">
-                      <span className="flex max-w-full items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-slate-600">
-                        <InstitutionLogo inst={instMap[task.institutionId]} size="sm" className="!size-5 !rounded-full !text-[10px]" />
-                        <span className="truncate">{instMap[task.institutionId]?.name}</span>
-                      </span>
-                    </span>
-                  )}
-                  <button
-                    onClick={() => deleteTask(task).catch((err) => toast(errorText(t, err), 'error'))}
-                    className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
-                    aria-label={t('common.delete')}
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </motion.li>
-              )
-            })}
-          </AnimatePresence>
-        </ul>
-        <form onSubmit={add} className="mt-4 space-y-2 rounded-2xl bg-slate-50/80 p-3 ring-1 ring-slate-200">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('plan.taskPh')} aria-label={t('plan.taskPh')} className="w-full" />
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className="min-w-0 flex-1" aria-label={t('plan.who')}>
-              <optgroup label={t('plan.organisers')}>
-                {event.institutionIds.map((id) => (
-                  <option key={id} value={`inst:${id}`}>{instMap[id]?.name}</option>
-                ))}
-              </optgroup>
-              <optgroup label={t('task.groupPeople')}>
-                {people.length === 0 ? (
-                  <option value="" disabled>{t('task.noPeople')}</option>
-                ) : (
-                  people.map((r) => (
-                    <option key={r.id} value={`reg:${r.id}`}>{r.userName}{instMap[r.institutionId] ? ` · ${instMap[r.institutionId].name}` : ''}</option>
-                  ))
-                )}
-              </optgroup>
-            </Select>
-            <Button type="submit" icon={Plus} loading={busy}>{t('common.add')}</Button>
-          </div>
-        </form>
-        <p className="mt-3 flex items-start gap-2 text-xs text-slate-500">
-          <Lock className="mt-0.5 size-3.5 shrink-0" /> {t('task.onlyOrganisers')}
-        </p>
-      </div>
-    </Card>
-  )
-}
-
-export default function PlanningTab({ event, regs, instMap, role, setTab }) {
+export default function PlanningTab({ event, instMap, role, setTab }) {
   const { user } = useAuth()
   const { t } = useI18n()
   const toast = useToast()
@@ -192,7 +75,17 @@ export default function PlanningTab({ event, regs, instMap, role, setTab }) {
             </div>
           )}
         </Card>
-        <Tasks event={event} instMap={instMap} regs={regs} />
+        {/* Tasks have their own tab, shared with members who have organiser access */}
+        <Card className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-md">
+            <ListTodo className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-slate-900">{t('plan.tasks')}</p>
+            <p className="text-sm text-slate-500">{t('task.planningHint')}</p>
+          </div>
+          <Button variant="soft" icon={ListTodo} onClick={() => setTab('tasks')}>{t('task.openTasks')}</Button>
+        </Card>
       </div>
 
       <div className="space-y-6">
@@ -216,6 +109,7 @@ export default function PlanningTab({ event, regs, instMap, role, setTab }) {
                   ['perm.approveOwn', true, true],
                   ['perm.checkin', true, true],
                   ['perm.tasks', true, true],
+                  ['task.perm.give', true, false],
                   ['perm.chat', true, true],
                 ].map(([k, l, c]) => (
                   <tr key={k}>

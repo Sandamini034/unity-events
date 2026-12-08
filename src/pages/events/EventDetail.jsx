@@ -22,6 +22,8 @@ import {
   Lock,
   ArrowLeft,
   Share2,
+  ListTodo,
+  KeyRound,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
@@ -30,7 +32,8 @@ import { useDoc, useCollection } from '../../hooks/useData'
 import { useInstitutionMap } from '../../hooks/useEvents'
 import { Button, Badge, Tabs, PageLoader, EmptyState, Card, Modal, Textarea, InstitutionLogo } from '../../components/ui'
 import { EventBanner, StatusBadge } from '../../components/events/EventCard'
-import { canSeeEvent, eventRole, isAdmin, isEventOrganiser, isPast, cancelEvent, completeEvent, cancelRegistration } from '../../lib/api'
+import { canSeeEvent, eventRole, isAdmin, isEventOrganiser, isPast, cancelEvent, completeEvent, cancelRegistration, canManageTasks } from '../../lib/api'
+import { statusOf } from '../../lib/tasks'
 import { EVENT_TYPES, REG_STATUS_BADGE } from '../../lib/constants'
 import { fmtDate, fmtTime } from '../../lib/utils'
 import { errorText } from '../../lib/errors'
@@ -42,6 +45,7 @@ import ChallengesTab from './tabs/ChallengesTab'
 import ParticipantsTab from './tabs/ParticipantsTab'
 import CheckInTab from './tabs/CheckInTab'
 import PlanningTab from './tabs/PlanningTab'
+import TasksTab from './tabs/TasksTab'
 import ResultsTab from './tabs/ResultsTab'
 import FeedbackTab from './tabs/FeedbackTab'
 import RegisterModal from './RegisterModal'
@@ -57,6 +61,8 @@ export default function EventDetail() {
   const { map: instMap } = useInstitutionMap()
   const { data: regs } = useCollection('registrations', [['eventId', '==', id]], { enabled: !!user })
   const { data: teams } = useCollection('teams', [['eventId', '==', id]], { enabled: !!user })
+  // Tasks given to the signed-in person (the rules only let them read their own)
+  const { data: myTasks } = useCollection('tasks', [['eventId', '==', id], ['assigneeId', '==', user?.id || '']], { enabled: !!user })
   const [registering, setRegistering] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
@@ -86,6 +92,9 @@ export default function EventDetail() {
   const showTeams = organiser || (event.teamsPublished && teams.length > 0)
   const showChallenges = organiser || event.challenges?.length > 0
   const canChat = organiser || myReg?.status === 'approved'
+  const manageTasks = canManageTasks(event, user)
+  const memberOrganiser = manageTasks && !organiser
+  const myOpenTasks = myTasks.filter((x) => statusOf(x) !== 'done').length
 
   const tabs = [
     { id: 'overview', label: t('event.tab.overview'), icon: Info },
@@ -93,6 +102,7 @@ export default function EventDetail() {
     user && canChat && { id: 'chat', label: t('event.tab.chat'), icon: MessagesSquare },
     user && showTeams && { id: 'teams', label: t('event.tab.teams'), icon: Users, count: teams.length },
     user && showChallenges && { id: 'challenges', label: t('event.tab.challenges'), icon: Trophy },
+    user && (manageTasks || myReg?.status === 'approved' || myTasks.length > 0) && { id: 'tasks', label: t('event.tab.tasks'), icon: ListTodo, count: myOpenTasks },
     organiser && { id: 'participants', label: t('event.tab.participants'), icon: ClipboardList, count: regs.filter((r) => r.status === 'pending').length },
     organiser && { id: 'checkin', label: t('event.tab.checkin'), icon: ScanLine },
     organiser && { id: 'planning', label: t('event.tab.planning'), icon: Handshake },
@@ -120,7 +130,7 @@ export default function EventDetail() {
     }
   }
 
-  const tabProps = { event, regs, teams, instMap, role, organiser, myReg, myTeam, setTab }
+  const tabProps = { event, regs, teams, instMap, role, organiser, myReg, myTeam, myTasks, setTab }
 
   return (
     <div>
@@ -176,6 +186,8 @@ export default function EventDetail() {
               </>
             ) : role === 'co' ? (
               <Badge color="brand" icon={Handshake}>{t('event.youCoOrganise')}</Badge>
+            ) : memberOrganiser ? (
+              <Badge color="brand" icon={KeyRound}>{t('task.youHaveAccess')}</Badge>
             ) : null}
 
             {!user && event.status === 'published' && !past && (
@@ -224,6 +236,7 @@ export default function EventDetail() {
         {tab === 'challenges' && <ChallengesTab {...tabProps} />}
         {tab === 'participants' && <ParticipantsTab {...tabProps} />}
         {tab === 'checkin' && <CheckInTab {...tabProps} />}
+        {tab === 'tasks' && <TasksTab {...tabProps} />}
         {tab === 'planning' && <PlanningTab {...tabProps} />}
         {tab === 'results' && <ResultsTab {...tabProps} />}
         {tab === 'feedback' && <FeedbackTab {...tabProps} />}
