@@ -100,7 +100,7 @@ export default function EventForm() {
       setForm(blank())
       return
     }
-    db.get('events', sourceId).then((e) => {
+    db.get('events', sourceId).then(async (e) => {
       if (!e) return navigate('/events')
       const base = { ...blank(), ...e, hasGuide: !!e.guide?.about, guide: e.guide || blank().guide, inviteInstitutionIds: [] }
       if (copyId) {
@@ -114,7 +114,13 @@ export default function EventForm() {
           endAt: start.getTime() + len,
           deadline: start.getTime() - 5 * DAY,
           results: [],
-          tasks: (e.tasks || []).map((x) => ({ ...x, done: false, institutionId: user.institutionId })),
+          // Tasks are copied as fresh tasks for your institution (they move to the Tasks tab on first open)
+          tasks: [...(e.tasks || []), ...(await db.list('tasks', [['eventId', '==', copyId]]).catch(() => []))].map((x, i) => ({
+            id: `t${Date.now() + i}`,
+            title: x.title,
+            institutionId: user.institutionId,
+            done: false,
+          })),
           visibleTo: [],
         })
         delete base.id

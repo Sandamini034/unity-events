@@ -7,6 +7,7 @@ import { PLANS, planOf } from './plans'
 import { monthKey, randomCode, uniq } from './utils'
 import { translateAll, detectLanguage } from './translate'
 import { cleanText } from './moderation'
+import { buildTask, buildUpdate, applyUpdate, isMemberOrganiser } from './tasks'
 
 // ---------- helpers ----------
 export const isAdmin = (u) => u?.role === 'admin'
@@ -308,6 +309,70 @@ export async function removeCoOrganiser(event, institutionId) {
   })
 }
 
+// ---------- event tasks (F4) ----------
+// The event's organisers, and registered members the lead organiser gave organiser
+// access for this event, add, assign and delete tasks. A task goes to an organising
+// institution or to one person whose registration is approved (see lib/tasks.js).
+export const canManageTasks = (event, user) => isEventOrganiser(event, user) || (isMemberOrganiser(event, user) && !user.suspended)
+
+export async function addTask(user, event, { title, assignTo, regs, dueAt }) {
+  const task = buildTask(event, user, { title, assignTo, regs, dueAt })
+  await db.add('tasks', task)
+  if (task.assigneeId && task.assigneeId !== user.id) {
+    await notify([task.assigneeId], 'task', 'n.taskAssigned', { title: event.title, task: task.title }, `/events/${event.id}?tab=tasks`)
+  }
+}
+
+// A new status and/or a note. The person the task is given to can do this on their
+// own tasks; people who manage tasks can do it on any task of the event.
+export async function postTaskUpdate(user, event, task, { status, text }) {
+  const update = buildUpdate(user, { status, text })
+  await db.update('tasks', task.id, applyUpdate(task, update))
+  // Let the person who added the task know
+  if (task.createdBy && task.createdBy !== user.id) {
+    await notify([task.createdBy], 'task', update.status === 'done' ? 'n.taskDone' : 'n.taskUpdate', { name: user.name, task: task.title }, `/events/${event.id}?tab=tasks`)
+  }
+  return update
+}
+
+export async function deleteTask(task) {
+  await db.remove('tasks', task.id)
+}
+
+// Only the lead organiser (or an admin) gives or removes organiser access, for this event only
+export async function setMemberOrganiser(event, userId, give) {
+  await db.update('events', event.id, { memberOrganiserIds: give ? db.arrayUnion(userId) : db.arrayRemove(userId) })
+  if (give) await notify([userId], 'task', 'n.taskAccess', { title: event.title }, `/events/${event.id}?tab=tasks`)
+}
+
+// Tasks used to be kept inside the event document. Move any old ones to the
+// tasks collection (same id every time, so running it twice does no harm).
+export async function moveOldTasks(user, event) {
+  let failed = false
+  for (const old of event.tasks || []) {
+    await db.set('tasks', `${event.id}_${old.id}`, {
+      eventId: event.id,
+      title: old.title,
+      institutionId: event.institutionIds?.includes(old.institutionId) ? old.institutionId : event.hostInstitutionId,
+      assigneeId: null,
+      assigneeName: '',
+      registrationId: null,
+      status: old.done ? 'done' : 'todo',
+      done: !!old.done,
+      doneAt: null,
+      dueAt: null,
+      updates: [],
+      createdBy: user.id,
+      createdByName: user.name || '',
+      createdAt: Number(String(old.id).replace(/\D/g, '')) || Date.now(),
+    }).catch((e) => {
+      failed = true
+      console.warn('Could not move an old task', e)
+    })
+  }
+  if (!failed) await db.update('events', event.id, { tasks: [] })
+}
+
 // ---------- registration (F5) ----------
 export async function registerForEvent(user, event, { answers = {}, type = 'individual', teamName = '', teamMembers = '' } = {}) {
   if (!user.approved) throw new Error('err.notApproved')
@@ -516,12 +581,13 @@ export async function volunteer(user, event, role) {
 
 // ---------- account (F2) ----------
 export async function exportMyData(user) {
-  const [regs, msgs, notes] = await Promise.all([
+  const [regs, msgs, notes, tasks] = await Promise.all([
     db.list('registrations', [['userId', '==', user.id]]),
     db.list('messages', [['senderId', '==', user.id]]),
     db.list('notifications', [['userId', '==', user.id]]),
+    db.list('tasks', [['assigneeId', '==', user.id]]),
   ])
-  return { profile: user, registrations: regs, messages: msgs, notifications: notes, exportedAt: new Date().toISOString() }
+  return { profile: user, registrations: regs, messages: msgs, notifications: notes, tasks, exportedAt: new Date().toISOString() }
 }
 
 export async function deleteMyData(user) {

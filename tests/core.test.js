@@ -96,3 +96,89 @@ test('demo mode starts with no sample data', async () => {
   const [uid] = Object.keys(s._accounts)
   assert.equal(s.users[uid].institutionId, null)
 })
+
+test('tasks: only approved registrations can be given a task, once per person', async () => {
+  const { assignableRegs } = await import('../src/lib/tasks.js')
+  const regs = [
+    { id: 'r1', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r2', userId: 'u2', userName: 'Aisha', status: 'pending' },
+    { id: 'r3', userId: 'u3', userName: 'Kavin', status: 'approved' },
+    { id: 'r4', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r5', userId: 'u5', userName: 'Saman', status: 'waitlist' },
+  ]
+  assert.deepEqual(assignableRegs(regs).map((r) => r.id), ['r3', 'r1'])
+})
+
+test('tasks: a task goes to an organising institution or an approved participant', async () => {
+  const { buildTask } = await import('../src/lib/tasks.js')
+  const event = { id: 'e1', institutionIds: ['A', 'B'] }
+  const user = { id: 'org1' }
+  const regs = [
+    { id: 'r1', eventId: 'e1', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r2', eventId: 'e1', userId: 'u2', userName: 'Aisha', status: 'pending' },
+    { id: 'r3', eventId: 'e2', userId: 'u3', userName: 'Kavin', status: 'approved' },
+  ]
+  const inst = buildTask(event, user, { title: '  Bring chairs ', assignTo: 'inst:B', regs })
+  assert.equal(inst.title, 'Bring chairs')
+  assert.equal(inst.institutionId, 'B')
+  assert.equal(inst.assigneeId, null)
+  const person = buildTask(event, user, { title: 'Hand out water', assignTo: 'reg:r1', regs })
+  assert.deepEqual([person.assigneeId, person.assigneeName, person.registrationId, person.institutionId], ['u1', 'Nimal', 'r1', null])
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'reg:r2', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'reg:r3', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'inst:C', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: '   ', assignTo: 'inst:A', regs }), /err.taskTitle/)
+})
+
+test('tasks: participants post updates; status and done stay in step', async () => {
+  const { buildTask, buildUpdate, applyUpdate, statusOf } = await import('../src/lib/tasks.js')
+  const event = { id: 'e1', institutionIds: ['A'] }
+  const regs = [{ id: 'r1', eventId: 'e1', userId: 'u1', userName: 'Nimal', status: 'approved' }]
+  const task = { id: 't1', ...buildTask(event, { id: 'org1', name: 'Kamal' }, { title: 'Water', assignTo: 'reg:r1', regs, dueAt: 123 }) }
+  assert.deepEqual([task.status, task.dueAt, task.createdByName, task.updates], ['todo', 123, 'Kamal', []])
+  const nimal = { id: 'u1', name: 'Nimal' }
+  const u1 = buildUpdate(nimal, { status: 'doing', text: '  Bought 40 bottles  ' })
+  assert.deepEqual([u1.by, u1.status, u1.text], ['u1', 'doing', 'Bought 40 bottles'])
+  const p1 = applyUpdate(task, u1)
+  assert.equal(p1.updates.length, 1)
+  assert.deepEqual([p1.status, p1.done, p1.doneAt], ['doing', false, null])
+  const p2 = applyUpdate({ ...task, ...p1 }, buildUpdate(nimal, { status: 'done' }))
+  assert.deepEqual([p2.status, p2.done, p2.updates.length], ['done', true, 2])
+  assert.ok(p2.doneAt > 0)
+  // a note on its own keeps the status
+  const p3 = applyUpdate({ ...task, ...p2 }, buildUpdate(nimal, { text: 'All handed out' }))
+  assert.equal('status' in p3, false)
+  assert.throws(() => buildUpdate(nimal, { text: '   ' }), /err.taskUpdate/)
+  assert.throws(() => buildUpdate(nimal, { status: 'lost' }), /err.taskUpdate/)
+  assert.equal(statusOf({ done: true }), 'done')
+  assert.equal(statusOf({}), 'todo')
+})
+
+test('tasks: overdue, sorting, due dates and organiser access candidates', async () => {
+  const { isOverdue, sortTasks, dueFromInput, accessCandidates, isMemberOrganiser } = await import('../src/lib/tasks.js')
+  const now = Date.now()
+  assert.equal(isOverdue({ dueAt: now - 1000, status: 'todo' }, now), true)
+  assert.equal(isOverdue({ dueAt: now - 1000, status: 'done' }, now), false)
+  assert.equal(isOverdue({ status: 'todo' }, now), false)
+  const list = [
+    { id: 'a', status: 'done', doneAt: 5, createdAt: 1 },
+    { id: 'b', status: 'todo', createdAt: 2 },
+    { id: 'c', status: 'doing', dueAt: 50, createdAt: 3 },
+    { id: 'd', status: 'todo', dueAt: 10, createdAt: 4 },
+    { id: 'e', status: 'done', doneAt: 9, createdAt: 5 },
+  ]
+  assert.deepEqual(sortTasks(list).map((x) => x.id), ['d', 'c', 'b', 'e', 'a'])
+  const due = new Date(dueFromInput('2026-12-20'))
+  assert.deepEqual([due.getFullYear(), due.getMonth(), due.getDate(), due.getHours()], [2026, 11, 20, 23])
+  assert.equal(dueFromInput(''), null)
+  const event = { memberOrganiserIds: ['u1'] }
+  const regs = [
+    { id: 'r1', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r2', userId: 'u2', userName: 'Kavin', status: 'approved' },
+    { id: 'r3', userId: 'u3', userName: 'Aisha', status: 'pending' },
+  ]
+  assert.deepEqual(accessCandidates(regs, event).map((r) => r.userId), ['u2'])
+  assert.equal(isMemberOrganiser(event, { id: 'u1' }), true)
+  assert.equal(isMemberOrganiser(event, { id: 'u2' }), false)
+  assert.equal(isMemberOrganiser(event, null), false)
+})

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, CheckCheck, Megaphone, Users, Mail, ShieldCheck, Calendar, MessageSquareHeart, Ticket } from 'lucide-react'
+import { Bell, CheckCheck, Megaphone, Users, Mail, ShieldCheck, Calendar, MessageSquareHeart, Ticket, ListTodo } from 'lucide-react'
 import { useCollection } from '../../hooks/useData'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
@@ -17,6 +17,7 @@ export const NOTE_ICONS = {
   event: Calendar,
   feedback: MessageSquareHeart,
   registration: Ticket,
+  task: ListTodo,
 }
 
 export async function markAllRead(list) {

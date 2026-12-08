@@ -26,6 +26,7 @@ export const COLLECTIONS = [
   'volunteers',
   'photos',
   'planRequests',
+  'tasks',
 ]
 
 export function buildSeed() {
