@@ -138,6 +138,32 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- event tasks (F4) ----------
+    // Only the event's organisers add, assign and delete tasks. A task goes either to
+    // one of the event's organising institutions, or to one person whose registration
+    // for the event is approved. That person can see the task and tick it off, nothing else.
+    function validAssignee(t) {
+      return (t.get('assigneeId', null) == null
+              && t.get('institutionId', null) in event(t.eventId).get('institutionIds', []))
+        || (t.get('assigneeId', null) is string
+            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.userId == t.assigneeId
+            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.eventId == t.eventId
+            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.status == 'approved');
+    }
+    match /tasks/{taskId} {
+      allow read: if (signedIn() && resource.data.get('assigneeId', null) == uid())
+        || organises(resource.data.eventId);
+      allow create: if organises(request.resource.data.eventId)
+        && request.resource.data.createdBy == uid()
+        && validAssignee(request.resource.data);
+      allow update: if (organises(resource.data.eventId)
+          && request.resource.data.eventId == resource.data.eventId
+          && (!changed().hasAny(['assigneeId', 'registrationId', 'institutionId']) || validAssignee(request.resource.data)))
+        || (active() && resource.data.get('assigneeId', null) == uid()
+            && changed().hasOnly(['done', 'doneAt']));
+      allow delete: if organises(resource.data.eventId);
+    }
+
     // ---------- registration, check-in and feedback (F5, F12, F14) ----------
     match /registrations/{regId} {
       allow read: if signedIn();

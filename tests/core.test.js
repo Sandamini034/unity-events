@@ -96,3 +96,36 @@ test('demo mode starts with no sample data', async () => {
   const [uid] = Object.keys(s._accounts)
   assert.equal(s.users[uid].institutionId, null)
 })
+
+test('tasks: only approved registrations can be given a task, once per person', async () => {
+  const { assignableRegs } = await import('../src/lib/tasks.js')
+  const regs = [
+    { id: 'r1', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r2', userId: 'u2', userName: 'Aisha', status: 'pending' },
+    { id: 'r3', userId: 'u3', userName: 'Kavin', status: 'approved' },
+    { id: 'r4', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r5', userId: 'u5', userName: 'Saman', status: 'waitlist' },
+  ]
+  assert.deepEqual(assignableRegs(regs).map((r) => r.id), ['r3', 'r1'])
+})
+
+test('tasks: a task goes to an organising institution or an approved participant', async () => {
+  const { buildTask } = await import('../src/lib/tasks.js')
+  const event = { id: 'e1', institutionIds: ['A', 'B'] }
+  const user = { id: 'org1' }
+  const regs = [
+    { id: 'r1', eventId: 'e1', userId: 'u1', userName: 'Nimal', status: 'approved' },
+    { id: 'r2', eventId: 'e1', userId: 'u2', userName: 'Aisha', status: 'pending' },
+    { id: 'r3', eventId: 'e2', userId: 'u3', userName: 'Kavin', status: 'approved' },
+  ]
+  const inst = buildTask(event, user, { title: '  Bring chairs ', assignTo: 'inst:B', regs })
+  assert.equal(inst.title, 'Bring chairs')
+  assert.equal(inst.institutionId, 'B')
+  assert.equal(inst.assigneeId, null)
+  const person = buildTask(event, user, { title: 'Hand out water', assignTo: 'reg:r1', regs })
+  assert.deepEqual([person.assigneeId, person.assigneeName, person.registrationId, person.institutionId], ['u1', 'Nimal', 'r1', null])
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'reg:r2', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'reg:r3', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: 'x', assignTo: 'inst:C', regs }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, user, { title: '   ', assignTo: 'inst:A', regs }), /err.taskTitle/)
+})

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
-import { Ticket, CalendarDays, MapPin, Award, MessageSquareHeart, CheckCircle2, Clock, Maximize2 } from 'lucide-react'
+import { Ticket, CalendarDays, MapPin, Award, MessageSquareHeart, CheckCircle2, Clock, Maximize2, ListTodo } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../i18n'
 import { useCollection } from '../hooks/useData'
@@ -11,9 +11,11 @@ import { PageHeader, Card, Badge, Button, EmptyState, Tabs, Modal } from '../com
 import { EventBanner, OrganiserLogos } from '../components/events/EventCard'
 import { REG_STATUS_BADGE } from '../lib/constants'
 import { isPast } from '../lib/api'
+import { byCreated } from '../lib/tasks'
+import { MyTaskList } from '../components/events/TaskList'
 import { fmtDate, fmtTime } from '../lib/utils'
 
-function TicketCard({ reg, event, instMap, index, onExpand }) {
+function TicketCard({ reg, event, instMap, index, onExpand, tasks = [] }) {
   const { t, lang } = useI18n()
   const past = isPast(event)
   return (
@@ -32,6 +34,14 @@ function TicketCard({ reg, event, instMap, index, onExpand }) {
             <div className="flex items-center gap-2 pt-1">
               <OrganiserLogos event={event} instMap={instMap} />
             </div>
+            {tasks.length > 0 && (
+              <div className="mt-2 rounded-2xl bg-brand-50/60 p-3 ring-1 ring-brand-100">
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-brand-700">
+                  <ListTodo className="size-4" /> {t('task.mine')} · {tasks.filter((x) => x.done).length}/{tasks.length}
+                </p>
+                <MyTaskList tasks={tasks} />
+              </div>
+            )}
             {past && reg.checkInTime && (
               <div className="flex flex-wrap gap-2 pt-2">
                 <Button size="sm" variant="warm" icon={Award} to={`/certificate/${reg.id}`}>{t('res.getCert')}</Button>
@@ -73,6 +83,7 @@ export default function Tickets() {
   const { map: instMap } = useInstitutionMap()
   const { data: regs } = useCollection('registrations', [['userId', '==', user.id]], { sort: (a, b) => b.createdAt - a.createdAt })
   const { data: events } = useCollection('events')
+  const { data: tasks } = useCollection('tasks', [['assigneeId', '==', user.id]], { sort: byCreated })
   const [tab, setTab] = useState('upcoming')
   const [big, setBig] = useState(null)
   const evMap = Object.fromEntries(events.map((e) => [e.id, e]))
@@ -100,7 +111,7 @@ export default function Tickets() {
       ) : (
         <div className="space-y-5">
           {list.map((r, i) => (
-            <TicketCard key={r.id} reg={r} event={evMap[r.eventId]} instMap={instMap} index={i} onExpand={(reg, event) => setBig({ reg, event })} />
+            <TicketCard key={r.id} reg={r} event={evMap[r.eventId]} instMap={instMap} index={i} onExpand={(reg, event) => setBig({ reg, event })} tasks={tasks.filter((x) => x.eventId === r.eventId)} />
           ))}
         </div>
       )}

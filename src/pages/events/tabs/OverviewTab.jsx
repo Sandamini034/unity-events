@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { CalendarDays, Clock, MapPin, Users, Accessibility, BookOpen, Shirt, Utensils, Sparkles, HeartHandshake, ExternalLink, Hourglass, Check } from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Users, Accessibility, BookOpen, Shirt, Utensils, Sparkles, HeartHandshake, ExternalLink, Hourglass, Check, ListTodo } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext'
 import { useI18n } from '../../../i18n'
 import { useToast } from '../../../components/ui/Toast'
 import { useCollection } from '../../../hooks/useData'
 import { Card, CardHeader, ProgressBar, Button, Select, Badge, AvatarStack } from '../../../components/ui'
 import { volunteer } from '../../../lib/api'
+import { byCreated } from '../../../lib/tasks'
+import { MyTaskList } from '../../../components/events/TaskList'
 import { festivalById } from '../../../lib/festivals'
 import { fmtDate, fmtTime } from '../../../lib/utils'
 
@@ -81,7 +83,24 @@ function Volunteers({ event }) {
   )
 }
 
+// Tasks the organisers gave to the signed-in participant for this event
+function MyTasks({ event, user }) {
+  const { t } = useI18n()
+  const { data: tasks } = useCollection('tasks', [['eventId', '==', event.id], ['assigneeId', '==', user.id]], { sort: byCreated })
+  if (!tasks.length) return null
+  const done = tasks.filter((x) => x.done).length
+  return (
+    <Card className="overflow-hidden ring-2 ring-brand-200">
+      <CardHeader title={t('task.mine')} subtitle={t('task.mineSub')} icon={ListTodo} action={<Badge color="brand">{done}/{tasks.length}</Badge>} />
+      <div className="p-5">
+        <MyTaskList tasks={tasks} />
+      </div>
+    </Card>
+  )
+}
+
 export default function OverviewTab({ event, approvedCount, instMap }) {
+  const { user } = useAuth()
   const { t, tr, lang } = useI18n()
   const festival = festivalById[event.festivalId]
   const guide = event.guide
@@ -90,6 +109,7 @@ export default function OverviewTab({ event, approvedCount, instMap }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
       <div className="space-y-6">
+        {user && <MyTasks event={event} user={user} />}
         <Card className="p-6">
           <h2 className="mb-3 text-lg font-extrabold text-slate-900">{t('ov.about')}</h2>
           <p className="whitespace-pre-line leading-relaxed text-slate-600">{event.description}</p>

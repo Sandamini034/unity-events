@@ -58,7 +58,7 @@ To clear everything and start again from an empty app, use **Profile → Reset d
 | F1 | Institution registration, approval by the admin, public directory and profiles, coordinators approve members | Institutions, Manage |
 | F2 | Accounts and roles (participant, organiser, coordinator, admin), email or Google sign-in, under-18 accounts approved by a teacher. Ethnicity and religion are never asked for or stored | Sign up, Onboarding, Manage |
 | F3 | Create and publish events: type, date, venue, capacity, audience (public, invited institutions, own institution), registration mode | Events → New event |
-| F4 | Joint organising: invite other institutions as co-organisers, shared planning checklist | Event → Planning |
+| F4 | Joint organising: invite other institutions as co-organisers, shared task list. Organisers give each task to an organising institution or to a registered (approved) participant, who sees it on the event page and My tickets and can mark it done | Event → Planning |
 | F5 | Registration with approval, waiting list that moves up automatically, QR ticket | Event → Register, My tickets |
 | F6 | Announcements and in-app notifications, optional browser notifications | Event → Announcements, bell icon |
 | F7 | Cultural calendar of Sri Lankan festivals, cultural guides, volunteer sign-up | Calendar |
