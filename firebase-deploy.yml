@@ -1,0 +1,72 @@
+# Deploys UnityEvents to Firebase every time something is merged into `main`.
+# It does the same as `npm run deploy` on your computer: checks the keys, builds the
+# site and uploads it to Firebase Hosting together with the Firestore rules.
+#
+# One-time setup (a service account key and 2 GitHub secrets): FIREBASE_SETUP.md, Step 11.
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  # Adds a "Run workflow" button on the Actions tab, to deploy again without a new merge.
+  workflow_dispatch:
+
+# One deploy at a time: a newer merge waits until the running deploy has finished.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy
+    # Only main goes live, also when someone presses "Run workflow" on another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check that the GitHub secrets are set
+        env:
+          ENV_LOCAL: ${{ secrets.ENV_LOCAL }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          missing=""
+          if [ -z "$ENV_LOCAL" ]; then missing="$missing ENV_LOCAL"; fi
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then missing="$missing FIREBASE_SERVICE_ACCOUNT"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secret(s):$missing. Add them in Settings > Secrets and variables > Actions (FIREBASE_SETUP.md, Step 11)."
+            exit 1
+          fi
+
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Create .env.local from the ENV_LOCAL secret
+        env:
+          ENV_LOCAL: ${{ secrets.ENV_LOCAL }}
+        run: printf '%s\n' "$ENV_LOCAL" | tr -d '\r' > .env.local
+
+      - name: Sign in to Google Cloud with the service account
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Install the Firebase command line tool
+        run: npm install -g firebase-tools@15
+
+      - name: Build and deploy (npm run deploy)
+        run: npm run deploy -- --non-interactive

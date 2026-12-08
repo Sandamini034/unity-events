@@ -222,6 +222,91 @@ site somewhere else (for example Vercel or Netlify), add that address in
 > The keys are built into the site, so whoever runs `npm run deploy` needs `.env.local`.
 > `npm run deploy` refuses to run without it, so the demo version can't go online by mistake.
 
+## Step 11: Deploy automatically when a pull request is merged into `main`
+
+The file `.github/workflows/firebase-deploy.yml` lets **GitHub Actions** do Step 10 for you.
+Every time a pull request is merged into `main`, GitHub runs the tests, builds the site and
+deploys it with the Firestore rules, exactly like `npm run deploy`. It takes about 2 to 3 minutes.
+Pushing to `dev-lahiru` (or any other branch) does **not** change the live site.
+You can still run `npm run deploy` by hand whenever you want.
+
+GitHub's computer does not have your `.env.local` and is not signed in to Firebase, so it needs
+2 **secrets** (hidden values saved in the repository settings):
+
+| Secret name | What goes in it |
+| --- | --- |
+| `ENV_LOCAL` | Everything in your `.env.local` file |
+| `FIREBASE_SERVICE_ACCOUNT` | The key file (JSON) of a "robot" Google account that is allowed to deploy |
+
+Do 11.1 and 11.2 **once**. After that every merge deploys by itself.
+
+### 11.1 Create the deploy account (service account) and download its key
+
+Do this with the Google account that created the Firebase project.
+
+1. Open <https://console.cloud.google.com/iam-admin/serviceaccounts> and sign in with that account.
+   (Every Firebase project is also a Google Cloud project, so it is already there.)
+2. At the top of the page, click the **project picker** and choose your Firebase project.
+   Its ID is in the `.firebaserc` file in the project folder (for example `unity-events-16ecd`).
+3. Click **+ Create service account**.
+4. **Service account name:** `github-deploy`. Click **Create and continue**.
+5. **Permissions:** click **Select a role**, type the role name in the filter box and click it.
+   Then click **+ Add another role** for the next one. Add all 4:
+
+   | Role | Why | ID (type this if the name is not found) |
+   | --- | --- | --- |
+   | **Firebase Hosting Admin** | upload the website | `firebasehosting.admin` |
+   | **Firebase Rules Admin** | publish `firestore.rules` | `firebaserules.admin` |
+   | **Cloud Datastore Index Admin** | `firebase deploy` checks this permission whenever Firestore is deployed | `datastore.indexAdmin` |
+   | **Service Usage Consumer** | lets `firebase deploy` check that the Firebase APIs are switched on | `serviceusage.serviceUsageConsumer` |
+
+   Click **Continue**, then **Done**.
+6. In the list, click the new account (`github-deploy@...iam.gserviceaccount.com`).
+7. Open the **Keys** tab → **Add key** → **Create new key** → choose **JSON** → **Create**.
+   A `.json` file downloads to your computer (usually into **Downloads**).
+
+> **This JSON file works like a password.** Never put it in the project folder, never commit it,
+> never post it in a group chat. After 11.2 you can delete it from Downloads.
+> If it ever leaks: open the account's **Keys** tab, delete that key and make a new one (then
+> update the secret in 11.2).
+
+### 11.2 Add the 2 secrets on GitHub
+
+You need the **Settings** tab of the repository. The repository belongs to **Sandamini034**.
+GitHub lets collaborators add secrets, so try it yourself first. If you don't see **Settings**,
+ask Sandamini034 to do this part (give them the JSON file and `.env.local` privately, not in a group).
+
+1. Open <https://github.com/Sandamini034/unity-events> → **Settings** (in the menu under the
+   repository name; if you don't see it, click **⋯** first).
+2. Left menu: **Secrets and variables** → **Actions**.
+3. On the **Secrets** tab, click **New repository secret**.
+4. **Name:** `FIREBASE_SERVICE_ACCOUNT`
+   **Secret:** open the downloaded `.json` file with Notepad or VS Code, `Ctrl+A`, `Ctrl+C`,
+   and paste everything (from the first `{` to the last `}`). Click **Add secret**.
+5. Click **New repository secret** again.
+   **Name:** `ENV_LOCAL`
+   **Secret:** open `.env.local` in VS Code, `Ctrl+A`, `Ctrl+C`, paste. Click **Add secret**.
+   (Make sure it does **not** contain `VITE_FIREBASE_EMULATORS=true`.)
+
+Type the names exactly like this, in capital letters. GitHub never shows a secret again after
+you save it. To change one later (for example after you change `.env.local`), click the pencil
+icon next to it and paste the new value.
+
+### 11.3 Use it
+
+1. Merge into `main` as usual: on GitHub, open a pull request from `dev-lahiru` to `main` →
+   **Merge pull request** → **Confirm merge**.
+   The workflow file reaches `main` with this first merge, so (if you did 11.1 and 11.2 first)
+   this merge is already deployed.
+2. Open the **Actions** tab of the repository. You see a run called **Deploy to Firebase**:
+   a yellow dot means it is running, a green ✓ means the new version is live, a red ✗ means it failed.
+   Click the run → **Build and deploy** to see every step. The last step ends with
+   `Hosting URL: https://your-project-id.web.app`.
+3. To deploy `main` again without a new merge: **Actions** → **Deploy to Firebase** (left list) →
+   **Run workflow** → **Run workflow**.
+
+A run that fails before its last step changes nothing on the live site. See the table below.
+
 ---
 
 ## Troubleshooting
@@ -236,6 +321,20 @@ site somewhere else (for example Vercel or Netlify), add that address in
 | Google window closes or is blocked | Allow pop-ups for the site. If pop-ups are blocked, the app switches to a full-page Google sign-in by itself. |
 | "For your safety, please sign out, sign in again..." when deleting an account | Firebase only allows deleting an account a few minutes after signing in. Sign out, sign in, then delete. |
 | A teammate's app shows different data | Their `.env.local` points to a different project. Everyone must use the same 6 values. |
+
+### Automatic deploy (GitHub Actions, Step 11)
+
+Open the failed run on the **Actions** tab and look for the red step.
+
+| What you see | What to do |
+| --- | --- |
+| "Missing GitHub secret(s): ..." | Add the secret it names (Step 11.2). The names must be exactly `ENV_LOCAL` and `FIREBASE_SERVICE_ACCOUNT`. |
+| "Run the tests" is red | A unit test failed. Run `npm test` on your computer, fix it, and merge again. Nothing was deployed. |
+| "Not deploying: VITE_FIREBASE_... missing" | The `ENV_LOCAL` secret is empty or incomplete. Paste the whole `.env.local` again (Step 11.2). |
+| "Sign in to Google Cloud" is red, or it mentions `credentials_json` / JSON | The `FIREBASE_SERVICE_ACCOUNT` secret is not the complete JSON file. Paste the whole file again, from `{` to `}`. |
+| "Authorization failed. This account is missing the following required permissions", or "HTTP Error: 403" | The service account is missing a role from step 5 of 11.1. Google Cloud console → **IAM & Admin → IAM** → find `github-deploy` → pencil icon → **+ Add another role** → **Save**. Then **Run workflow** again. |
+| **Create new key** is greyed out, or "key creation is disabled" | This happens with school or work Google accounts. Use the personal Google account that owns the Firebase project. |
+| No run appears on the **Actions** tab after a merge | The workflow file is not on `main` yet (merge `dev-lahiru` into `main` first), or Actions are turned off (the owner, Sandamini034, can switch them on in **Settings → Actions → General → Allow all actions**). |
 
 ## Switching back to demo mode
 

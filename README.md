@@ -122,6 +122,11 @@ npm run deploy                  # checks .env.local, builds, deploys the site an
 `firebase.json` serves `dist/` with a rewrite to `index.html`, so deep links work.
 See Step 10 of [FIREBASE_SETUP.md](FIREBASE_SETUP.md) for the details and Windows tips.
 
+**Automatic deploys:** every merge into `main` is deployed by GitHub Actions
+(`.github/workflows/firebase-deploy.yml`: tests, then the same `npm run deploy`).
+It needs two repository secrets, `ENV_LOCAL` and `FIREBASE_SERVICE_ACCOUNT`; the one-time setup is
+Step 11 of [FIREBASE_SETUP.md](FIREBASE_SETUP.md).
+
 ---
 
 ## Testing
@@ -165,6 +170,7 @@ src/
 tests/                    unit tests
 firestore.rules           Firestore security rules
 firebase.json             Firebase Hosting and rules config
+.github/workflows/        firebase-deploy.yml: deploys to Firebase on every merge into main
 ```
 
 ---
