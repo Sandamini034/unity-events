@@ -1,5 +1,6 @@
 // Runs before `npm run deploy`. The Firebase keys are baked into the site when it is
 // built, so building without them would put the DEMO version online by mistake.
+import { readFileSync } from 'node:fs'
 import { loadEnv } from 'vite'
 
 const env = loadEnv('production', process.cwd(), 'VITE_')
@@ -18,5 +19,27 @@ if (env.VITE_FIREBASE_EMULATORS === 'true') {
   console.error('\n✖ Not deploying: VITE_FIREBASE_EMULATORS=true in your .env file.')
   console.error(`  Remove that line so the live site uses the real Firebase project.${process.env.GITHUB_ACTIONS ? ' (On GitHub: in the ENV_LOCAL secret.)' : ''}\n`)
   process.exit(1)
+}
+
+// On GitHub Actions: show which service account deploys, and stop early when it was made in
+// another Google Cloud project than the Firebase project (it can't deploy from there).
+const keyFile = process.env.GITHUB_ACTIONS && process.env.GOOGLE_APPLICATION_CREDENTIALS
+if (keyFile) {
+  let key = {}
+  let firebaseProject
+  try {
+    key = JSON.parse(readFileSync(keyFile, 'utf8'))
+    firebaseProject = JSON.parse(readFileSync('.firebaserc', 'utf8')).projects?.default
+  } catch {
+    // Unreadable files: let `firebase deploy` report the problem.
+  }
+  if (key.client_email) console.log(`✔ Deploying as ${key.client_email}`)
+  if (key.type === 'service_account' && firebaseProject && key.project_id !== firebaseProject) {
+    console.error(`\n✖ Not deploying: the service account in FIREBASE_SERVICE_ACCOUNT belongs to the Google Cloud`)
+    console.error(`  project "${key.project_id}", but the Firebase project is "${firebaseProject}".`)
+    console.error(`  Create the service account inside "${firebaseProject}" and put its JSON key in the secret`)
+    console.error('  (see FIREBASE_SETUP.md, Step 11.1).\n')
+    process.exit(1)
+  }
 }
 console.log(`✔ Building for Firebase project "${env.VITE_FIREBASE_PROJECT_ID}"`)

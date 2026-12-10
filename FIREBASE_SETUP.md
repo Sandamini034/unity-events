@@ -248,6 +248,9 @@ Do this with the Google account that created the Firebase project.
    (Every Firebase project is also a Google Cloud project, so it is already there.)
 2. At the top of the page, click the **project picker** and choose your Firebase project.
    Its ID is in the `.firebaserc` file in the project folder (for example `unity-events-16ecd`).
+   **Do not create a new project here.** If you don't see it, open the **All** tab of the picker
+   or search for the ID. The account must be made inside the Firebase project: its email must end
+   with `@<that ID>.iam.gserviceaccount.com`.
 3. Click **+ Create service account**.
 4. **Service account name:** `github-deploy`. Click **Create and continue**.
 5. **Permissions:** click **Select a role**, type the role name in the filter box and click it.
@@ -321,6 +324,7 @@ A run that fails before its last step changes nothing on the live site. See the 
 | Google window closes or is blocked | Allow pop-ups for the site. If pop-ups are blocked, the app switches to a full-page Google sign-in by itself. |
 | "For your safety, please sign out, sign in again..." when deleting an account | Firebase only allows deleting an account a few minutes after signing in. Sign out, sign in, then delete. |
 | A teammate's app shows different data | Their `.env.local` points to a different project. Everyone must use the same 6 values. |
+| Blank page after a new deploy, and the console (`F12`) says "Failed to fetch dynamically imported module" or "MIME type of text/html" | The browser still had the previous version open or cached. Press `Ctrl + Shift + R`. The app now reloads itself once when this happens, and `firebase.json` tells browsers to always check for a new `index.html`. |
 
 ### Automatic deploy (GitHub Actions, Step 11)
 
@@ -328,11 +332,12 @@ Open the failed run on the **Actions** tab and look for the red step.
 
 | What you see | What to do |
 | --- | --- |
+| "Not deploying: the service account in FIREBASE_SERVICE_ACCOUNT belongs to the Google Cloud project ..." | The service account was made in another Google Cloud project. Do Step 11.1 again with your Firebase project selected at the top, then put the new JSON key in the `FIREBASE_SERVICE_ACCOUNT` secret (pencil icon → paste → **Update secret**) and re-run. |
 | "Missing GitHub secret(s): ..." | Add the secret it names (Step 11.2). The names must be exactly `ENV_LOCAL` and `FIREBASE_SERVICE_ACCOUNT`. |
 | "Run the tests" is red | A unit test failed. Run `npm test` on your computer, fix it, and merge again. Nothing was deployed. |
 | "Not deploying: VITE_FIREBASE_... missing" | The `ENV_LOCAL` secret is empty or incomplete. Paste the whole `.env.local` again (Step 11.2). |
 | "Sign in to Google Cloud" is red, or it mentions `credentials_json` / JSON | The `FIREBASE_SERVICE_ACCOUNT` secret is not the complete JSON file. Paste the whole file again, from `{` to `}`. |
-| "Authorization failed. This account is missing the following required permissions", or "HTTP Error: 403" | The service account is missing a role from step 5 of 11.1. Google Cloud console → **IAM & Admin → IAM** → find `github-deploy` → pencil icon → **+ Add another role** → **Save**. Then **Run workflow** again. |
+| "Failed to get Firebase project ... make sure the project exists and your account has permission", "Authorization failed. This account is missing the following required permissions", or "HTTP Error: 403" | The service account has no roles (or not all 4) in your Firebase project. This happens when step 5 of 11.1 was skipped, or the account was made in another project. Copy `client_email` from the JSON key file. Open Google Cloud console → **IAM & Admin → IAM** with your Firebase project selected → **Grant access** → paste that email in **New principals** → add the 4 roles from step 5 of 11.1 → **Save**. Wait 2 minutes, then open the failed run → **Re-run jobs → Re-run failed jobs**. |
 | **Create new key** is greyed out, or "key creation is disabled" | This happens with school or work Google accounts. Use the personal Google account that owns the Firebase project. |
 | No run appears on the **Actions** tab after a merge | The workflow file is not on `main` yet (merge `dev-lahiru` into `main` first), or Actions are turned off (the owner, Sandamini034, can switch them on in **Settings → Actions → General → Allow all actions**). |
 
