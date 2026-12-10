@@ -11,6 +11,11 @@ import { containsBadWords } from '../../lib/moderation'
 import { LANG_LABELS } from '../../lib/config'
 import { cn, fmtTime, fmtDate } from '../../lib/utils'
 
+const SCRIPT = {
+  si: /\p{Script=Sinhala}/u,
+  ta: /\p{Script=Tamil}/u,
+}
+
 function Bubble({ msg, mine, event, instMap, onReport }) {
   const { user } = useAuth()
   const { t, lang } = useI18n()
@@ -19,8 +24,10 @@ function Bubble({ msg, mine, event, instMap, onReport }) {
   const [menu, setMenu] = useState(false)
   const organiser = isEventOrganiser(event, user)
   const muted = user.mutedUserIds?.includes(msg.senderId)
-  const translated = msg.originalLanguage !== lang && msg.translations?.[lang]
-  const text = showOriginal || !translated ? msg.text : msg.translations[lang]
+  const candidate = msg.translations?.[lang]
+  const valid = !!candidate && (!SCRIPT[lang] || SCRIPT[lang].test(candidate))
+  const translated = msg.originalLanguage !== lang && valid
+  const text = translated && !showOriginal ? candidate : msg.text
   const inst = instMap?.[msg.senderInstitutionId]
 
   if (msg.removed)
@@ -108,7 +115,7 @@ function Bubble({ msg, mine, event, instMap, onReport }) {
               <Languages className="size-3" /> {t('chat.translatedFrom', { lang: LANG_LABELS[msg.originalLanguage] })}
             </span>
           )}
-          {msg.originalLanguage !== lang && !msg.translations?.[lang] && (
+          {msg.originalLanguage !== lang && !translated && (
             <span className="flex items-center gap-1 text-amber-500">
               <AlertTriangle className="size-3" /> {msg.overLimit ? t('chat.overLimit') : t('chat.noTranslation')}
             </span>
