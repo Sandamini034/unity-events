@@ -347,3 +347,6 @@ The app can also run against the **Firebase Emulator Suite** on your computer (n
 in `.env.local` set `VITE_FIREBASE_PROJECT_ID=demo-unityevents`, any `VITE_FIREBASE_API_KEY`
 (for example `fake`) and `VITE_FIREBASE_EMULATORS=true`, then run `npm run emulators` in one
 terminal and `npm run dev` in another. Accounts and data there are thrown away when the emulators stop.
+
+
+testing github workflow
