@@ -80,7 +80,7 @@ function Composer({ event }) {
   )
 }
 
-function Item({ a, organiser }) {
+function Item({ a, coordinator }) {
   const { t, lang } = useI18n()
   const [original, setOriginal] = useState(false)
   const translated = a.originalLanguage !== lang && a.translations?.[lang]
@@ -109,7 +109,7 @@ function Item({ a, organiser }) {
               )}
             </div>
           </div>
-          {organiser && (
+          {coordinator && (
             <div className="flex shrink-0 gap-1">
               <button onClick={() => db.update('announcements', a.id, { pinned: !a.pinned })} className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-600" aria-label={a.pinned ? t('ann.unpin') : t('ann.pin')}>
                 {a.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
@@ -125,20 +125,20 @@ function Item({ a, organiser }) {
   )
 }
 
-export default function AnnouncementsTab({ event, organiser }) {
+export default function AnnouncementsTab({ event, coordinator }) {
   const { t } = useI18n()
   const { data } = useCollection('announcements', [['eventId', '==', event.id]], {
     sort: (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt,
   })
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      {organiser && <Composer event={event} />}
+      {coordinator && <Composer event={event} />}
       {data.length === 0 ? (
         <Card>
           <EmptyState icon={Megaphone} title={t('ann.none')} description={t('ann.noneText')} />
         </Card>
       ) : (
-        data.map((a) => <Item key={a.id} a={a} organiser={organiser} />)
+        data.map((a) => <Item key={a.id} a={a} coordinator={coordinator} />)
       )}
     </div>
   )

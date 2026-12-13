@@ -9,7 +9,8 @@ import { useInstitutionMap } from '../hooks/useEvents'
 import { Button, Card, EmptyState, PageLoader } from '../components/ui'
 import { useToast } from '../components/ui/Toast'
 import { LogoMark } from '../components/layout/Logo'
-import { isEventOrganiser, isPast } from '../lib/api'
+import { isPast } from '../lib/api'
+import { isEventCoordinator } from '../lib/roles'
 import { nodeToPdf } from '../lib/exportPdf'
 import { fmtDate } from '../lib/utils'
 
@@ -53,7 +54,7 @@ export default function Certificate() {
 
   if (loading || (reg && evLoading)) return <PageLoader />
 
-  const allowed = reg && event && (reg.userId === user.id || isEventOrganiser(event, user))
+  const allowed = reg && event && (reg.userId === user.id || isEventCoordinator(event, user))
   if (!allowed) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">

@@ -41,7 +41,7 @@ Demo mode has one account:
 
 It is a platform admin. To create events, register your institution (or join one with an
 invite code) from the dashboard: because you are an admin it is approved straight away, and you
-keep the admin role while running the institution like a coordinator. From there this one
+keep the admin role while running the institution like an institution admin. From there this one
 account reaches every feature: the admin panel, managing the institution, creating events,
 reports, and also signing up for events, a QR ticket and a certificate. New accounts can be
 created with **Sign up**, for example to try the translated chat with a second person in
@@ -55,16 +55,16 @@ To clear everything and start again from an empty app, use **Profile → Reset d
 
 | | Feature | Where |
 | --- | --- | --- |
-| F1 | Institution registration, approval by the admin, public directory and profiles, coordinators approve members | Institutions, Manage |
-| F2 | Accounts and roles (participant, organiser, coordinator, admin), email or Google sign-in, under-18 accounts approved by a teacher. Ethnicity and religion are never asked for or stored | Sign up, Onboarding, Manage |
+| F1 | Institution registration, approval by the admin, public directory and profiles, institution admins approve members and can make other members admins | Institutions, Manage |
+| F2 | Accounts and roles (see [Roles](#roles) below), email or Google sign-in, under-18 accounts approved by a teacher. Ethnicity and religion are never asked for or stored | Sign up, Onboarding, Manage |
 | F3 | Create and publish events: type, date, venue, capacity, audience (public, invited institutions, own institution), registration mode | Events → New event |
-| F4 | Joint organising: invite other institutions as co-organisers. Event tasks: organisers give each task to an organising institution or a registered (approved) participant, with an optional due date. The lead organiser can give chosen registered members organiser access for that event only, so they can add and assign tasks too. Participants see only their own tasks, move them through To do / In progress / Done and post updates | Event → Planning, Event → Tasks |
+| F4 | Joint organising: invite other institutions as co-organisers. Event roles: each event has coordinators and participants, set per event in the Participants tab. Event tasks: coordinators give each task to an organising institution, a team, a coordinator or a registered (approved) participant, with an optional due date. Participants see only their own and their team's tasks, move them through To do / In progress / Done and post updates | Event → Participants, Event → Tasks |
 | F5 | Registration with approval, waiting list that moves up automatically, QR ticket | Event → Register, My tickets |
 | F6 | Announcements and in-app notifications, optional browser notifications | Event → Announcements, bell icon |
 | F7 | Cultural calendar of Sri Lankan festivals, cultural guides, volunteer sign-up | Calendar |
 | F8 | Chat with automatic translation into each reader's language | Event → Chat, Chats |
 | F9 | Full Sinhala, Tamil and English interface, switchable at any time | Language switcher |
-| F10 | Mixed-team generator that balances institutions and languages | Event → Teams |
+| F10 | Mixed-team generator that balances institutions and languages, plus custom teams: pick any members and give the team a name, emoji and colour | Event → Teams |
 | F11 | Challenges from templates (quiz, relay, cultural, project, treasure hunt) with scoring | Event → Challenges |
 | F12 | QR check-in with the camera, or by name, with live attendance | Event → Check-in |
 | F13 | Results and leaderboard, photo gallery, downloadable certificates (PDF) | Event → Results, My tickets |
@@ -73,6 +73,34 @@ To clear everything and start again from an empty app, use **Profile → Reset d
 | F16 | Admin panel: approve institutions, suspend users, moderate reported messages, platform notices, word filter | Admin |
 | F17 | Free, Starter, Pro and Network plans with usage meters and plan requests | Manage → Plan |
 | F18 | Accessibility and low data: keyboard and screen-reader friendly, reduced motion, offline cache, compressed photos | Everywhere |
+
+### Roles
+
+There are two kinds of role, and they are separate.
+
+**In an institution** (set in Manage → Members):
+
+- **Institution admin**: creates events, approves members, makes other members admins, manages
+  the plan and invitations. Whoever registers the institution is its first admin and can't be
+  demoted by other admins.
+- **Member**: joins events and does the tasks given to them. Members can't create events.
+
+**In each event** (set in the event's Participants tab), so the same person can coordinate one
+event and take part in another:
+
+- **Coordinator**: edits the event, approves registrations, builds teams, posts announcements,
+  and creates and assigns tasks. The admins of every organising institution are coordinators
+  of its events automatically. A coordinator can make any member of an organising institution
+  a coordinator of that event, or turn them back into a participant.
+- **Participant**: sees and does only the tasks given to them or their team.
+
+Only coordinators from the lead institution can invite or remove partner institutions; a
+partner's coordinators approve registrations from their own institution. The platform
+**admin** can do everything. Older accounts with the roles coordinator, organiser or
+participant are moved to institution admin or member the next time they sign in, and older
+events move their "organiser access" members to coordinators when a coordinator opens them.
+
+The security rules in `firestore.rules` check all of this, not just the screens.
 
 ---
 
@@ -92,7 +120,7 @@ In short:
 **The first admin:** sign up normally (register your institution at the same time), then in
 the Firestore console open `users/<your uid>` and change `role` to `admin`. From then on you
 can approve institutions and manage the platform from the Admin page, and run your own
-institution like a coordinator too, just like the demo login.
+institution as its admin too, just like the demo login.
 
 Photos are resized in the browser and stored inside Firestore documents, so Firebase Storage
 is not needed.
@@ -158,7 +186,9 @@ src/
   lib/
     db/                   localDb.js (demo mode) and firebaseDb.js, same interface
     api.js                app actions: events, registrations, invitations, notifications
-    teams.js              mixed-team generator
+    roles.js              institution and event roles (who can do what)
+    teams.js              mixed-team generator and custom teams
+    tasks.js              event tasks: assignees, due dates, sorting
     translate.js          Google Translation / MyMemory with caching
     moderation.js         trilingual word filter
     plans.js              plan limits and usage meters

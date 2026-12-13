@@ -28,7 +28,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
 import { useCollection, useOnline } from '../../hooks/useData'
 import { Avatar, Badge, InstitutionLogo } from '../ui'
-import { canOrganise, isAdmin, isCoordinator } from '../../lib/api'
+import { isAdmin } from '../../lib/api'
+import { isOrgAdmin, canCreateEvents, roleOf } from '../../lib/roles'
 import { IS_DEMO } from '../../lib/config'
 import { ROLE_BADGE } from '../../lib/constants'
 import { cn } from '../../lib/utils'
@@ -43,9 +44,10 @@ function useNav(user) {
     { to: '/institutions', icon: Building2, key: 'nav.institutions' },
   ]
   const manage = []
-  if (canOrganise(user)) manage.push({ to: '/events/new', icon: PlusCircle, key: 'nav.createEvent' })
-  if (canOrganise(user) || isAdmin(user)) manage.push({ to: '/reports', icon: BarChart3, key: 'nav.reports' })
-  if (isCoordinator(user)) manage.push({ to: '/manage', icon: Settings2, key: 'nav.manage' })
+  // Only institution admins create events and manage the institution
+  if (canCreateEvents(user)) manage.push({ to: '/events/new', icon: PlusCircle, key: 'nav.createEvent' })
+  if (isOrgAdmin(user) || isAdmin(user)) manage.push({ to: '/reports', icon: BarChart3, key: 'nav.reports' })
+  if (isOrgAdmin(user)) manage.push({ to: '/manage', icon: Settings2, key: 'nav.manage' })
   if (isAdmin(user)) manage.push({ to: '/admin', icon: ShieldCheck, key: 'nav.admin' })
   return { items, manage }
 }
@@ -148,7 +150,7 @@ function UserMenu() {
               <div className="min-w-0">
                 <p className="truncate font-bold text-slate-900">{user.name}</p>
                 <p className="truncate text-xs text-slate-500">{user.email}</p>
-                <Badge color={ROLE_BADGE[user.role]} className="mt-1">{t(`role.${user.role}`)}</Badge>
+                <Badge color={ROLE_BADGE[roleOf(user)]} className="mt-1">{t(`role.${roleOf(user)}`)}</Badge>
               </div>
             </div>
             <div className="my-1 h-px bg-slate-100" />

@@ -62,6 +62,58 @@ function gradeNum(g) {
   return m ? Number(m[0]) : 0
 }
 
+// ---------- custom teams ----------
+// Coordinators can also make teams by hand: any name, an emoji and a colour, and the
+// people they choose (approved participants and the event's coordinators).
+export const CUSTOM_EMOJIS = ['⭐', '🎨', '🎤', '📣', '🧰', '🍛', '🎪', '📸', '🌱', '🏆', '🎶', '🤝']
+export const CUSTOM_COLORS = [
+  'from-violet-500 to-fuchsia-500',
+  'from-sky-500 to-indigo-500',
+  'from-emerald-400 to-teal-600',
+  'from-orange-400 to-pink-500',
+  'from-rose-400 to-red-500',
+  'from-amber-400 to-orange-500',
+  'from-cyan-400 to-blue-600',
+  'from-lime-400 to-emerald-500',
+]
+
+export const isCustomTeam = (team) => team?.kind === 'custom'
+
+// Name, emoji and colour of any team. Generated teams use the animal names (in every
+// language); custom teams use what the coordinator typed.
+export function teamMeta(team) {
+  if (isCustomTeam(team)) {
+    const name = team.name || 'Team'
+    return { en: name, si: name, ta: name, emoji: team.emoji || CUSTOM_EMOJIS[0], color: team.color || CUSTOM_COLORS[0] }
+  }
+  return TEAM_NAMES[team?.nameIndex] || (team?.name ? { en: team.name, si: team.name, ta: team.name, emoji: '👥', color: CUSTOM_COLORS[1] } : TEAM_NAMES[0])
+}
+
+// Checks a custom team before it is saved. `allowedIds`: the people who may be in a team.
+export function buildCustomTeam({ name, emoji, color, memberIds = [] }, allowedIds) {
+  const text = (name || '').trim().slice(0, 40)
+  if (!text) throw new Error('err.teamName')
+  const members = [...new Set(memberIds)].filter((id) => !allowedIds || allowedIds.includes(id))
+  if (!members.length) throw new Error('err.teamMembers')
+  return {
+    kind: 'custom',
+    name: text,
+    emoji: CUSTOM_EMOJIS.includes(emoji) ? emoji : CUSTOM_EMOJIS[0],
+    color: CUSTOM_COLORS.includes(color) ? color : CUSTOM_COLORS[0],
+    memberIds: members,
+  }
+}
+
+// Saving newly generated teams keeps the id of the old team with the same name, so tasks
+// given to "Peacocks" stay with Peacocks. Custom teams are never touched by the generator.
+// Returns { keep: [{ id, ...team }], remove: [ids] }
+export function matchGeneratedTeams(oldTeams, newTeams, newId) {
+  const old = oldTeams.filter((t) => !isCustomTeam(t))
+  const keep = newTeams.map((t) => ({ ...t, id: t.id || old.find((o) => o.nameIndex === t.nameIndex)?.id || newId() }))
+  const kept = new Set(keep.map((t) => t.id))
+  return { keep, remove: old.filter((o) => !kept.has(o.id)).map((o) => o.id) }
+}
+
 // How mixed is a team? Used for the badge on each team card.
 export function mixScore(memberIds, peopleById) {
   const members = memberIds.map((id) => peopleById[id]).filter(Boolean)

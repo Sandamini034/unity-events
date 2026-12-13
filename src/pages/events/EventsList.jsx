@@ -7,7 +7,8 @@ import { useVisibleEvents, useInstitutionMap } from '../../hooks/useEvents'
 import { Button, Input, PageHeader, Select, EmptyState, Card, Skeleton } from '../../components/ui'
 import EventCard from '../../components/events/EventCard'
 import { EVENT_TYPES, DISTRICTS } from '../../lib/constants'
-import { canOrganise, isPast } from '../../lib/api'
+import { isPast } from '../../lib/api'
+import { canCreateEvents } from '../../lib/roles'
 import { cn } from '../../lib/utils'
 
 export default function EventsList() {
@@ -43,7 +44,7 @@ export default function EventsList() {
         icon={CalendarSearch}
         title={t('events.title')}
         subtitle={t('events.subtitle')}
-        actions={canOrganise(user) && <Button to="/events/new" icon={PlusCircle}>{t('nav.createEvent')}</Button>}
+        actions={canCreateEvents(user) && <Button to="/events/new" icon={PlusCircle}>{t('nav.createEvent')}</Button>}
       />
 
       <Card className="mb-6 p-4">

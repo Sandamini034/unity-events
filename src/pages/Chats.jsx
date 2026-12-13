@@ -8,8 +8,9 @@ import { useCollection } from '../hooks/useData'
 import { useInstitutionMap } from '../hooks/useEvents'
 import { PageHeader, Card, EmptyState, Button } from '../components/ui'
 import ChatRoom from '../components/chat/ChatRoom'
-import { canOrganise, isPast } from '../lib/api'
-import { TEAM_NAMES } from '../lib/teams'
+import { isPast } from '../lib/api'
+import { isOrgAdmin, isEventCoordinator } from '../lib/roles'
+import { teamMeta } from '../lib/teams'
 import { cn } from '../lib/utils'
 
 export default function Chats() {
@@ -19,7 +20,11 @@ export default function Chats() {
   const { map: instMap } = useInstitutionMap()
   const { data: regs } = useCollection('registrations', [['userId', '==', user.id]])
   const { data: teams } = useCollection('teams', [['memberIds', 'array-contains', user.id]])
-  const { data: orgEvents } = useCollection('events', [['institutionIds', 'array-contains', user.institutionId || '-']], { enabled: canOrganise(user) })
+  // Events this person coordinates: every event of their institution if they are its admin,
+  // and the events where they were made a coordinator
+  const { data: instEvents } = useCollection('events', [['institutionIds', 'array-contains', user.institutionId || '-']], { enabled: isOrgAdmin(user) })
+  const { data: givenEvents } = useCollection('events', [['coordinatorIds', 'array-contains', user.id]])
+  const orgEvents = useMemo(() => [...instEvents, ...givenEvents.filter((e) => isEventCoordinator(e, user))], [instEvents, givenEvents, user])
   const { data: events } = useCollection('events')
   const evMap = Object.fromEntries(events.map((e) => [e.id, e]))
 
@@ -32,7 +37,7 @@ export default function Chats() {
     }
     for (const tm of teams) {
       const e = evMap[tm.eventId]
-      if (e && e.teamsPublished) list.push({ id: `team_${tm.id}`, kind: 'team', event: e, title: t('chat.team', { name: tr(TEAM_NAMES[tm.nameIndex] || { en: tm.name }) }), sub: e.title })
+      if (e && e.teamsPublished) list.push({ id: `team_${tm.id}`, kind: 'team', event: e, title: t('chat.team', { name: tr(teamMeta(tm)) }), sub: e.title })
     }
     for (const e of orgEvents) {
       list.push({ id: `event_${e.id}`, kind: 'event', event: e, title: e.title, sub: t('chat.event') })

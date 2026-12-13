@@ -8,7 +8,8 @@ import { useInstitutionMap } from '../hooks/useEvents'
 import { Card, CardHeader, Badge, PageLoader, EmptyState, InstitutionLogo, Button, StatCard } from '../components/ui'
 import EventCard from '../components/events/EventCard'
 import { INSTITUTION_TYPES } from '../lib/constants'
-import { canSeeEvent, isCoordinator, isPast } from '../lib/api'
+import { canSeeEvent, isPast } from '../lib/api'
+import { isOrgAdmin } from '../lib/roles'
 
 export default function InstitutionProfile() {
   const { id } = useParams()
@@ -54,7 +55,7 @@ export default function InstitutionProfile() {
               </div>
             </div>
           </div>
-          {user?.institutionId === id && isCoordinator(user) && <Button variant="secondary" icon={Settings2} to="/manage">{t('nav.manage')}</Button>}
+          {user?.institutionId === id && isOrgAdmin(user) && <Button variant="secondary" icon={Settings2} to="/manage">{t('nav.manage')}</Button>}
         </div>
         {inst.description && <p className="border-t border-slate-100 px-6 py-4 text-slate-600">{inst.description}</p>}
       </motion.div>
