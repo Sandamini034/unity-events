@@ -154,8 +154,8 @@ test('tasks: participants post updates; status and done stay in step', async () 
   assert.equal(statusOf({}), 'todo')
 })
 
-test('tasks: overdue, sorting, due dates and organiser access candidates', async () => {
-  const { isOverdue, sortTasks, dueFromInput, accessCandidates, isMemberOrganiser } = await import('../src/lib/tasks.js')
+test('tasks: overdue, sorting and due dates', async () => {
+  const { isOverdue, sortTasks, dueFromInput } = await import('../src/lib/tasks.js')
   const now = Date.now()
   assert.equal(isOverdue({ dueAt: now - 1000, status: 'todo' }, now), true)
   assert.equal(isOverdue({ dueAt: now - 1000, status: 'done' }, now), false)
@@ -171,14 +171,109 @@ test('tasks: overdue, sorting, due dates and organiser access candidates', async
   const due = new Date(dueFromInput('2026-12-20'))
   assert.deepEqual([due.getFullYear(), due.getMonth(), due.getDate(), due.getHours()], [2026, 11, 20, 23])
   assert.equal(dueFromInput(''), null)
-  const event = { memberOrganiserIds: ['u1'] }
-  const regs = [
-    { id: 'r1', userId: 'u1', userName: 'Nimal', status: 'approved' },
-    { id: 'r2', userId: 'u2', userName: 'Kavin', status: 'approved' },
-    { id: 'r3', userId: 'u3', userName: 'Aisha', status: 'pending' },
+})
+
+test('tasks: a task can go to a team or a coordinator; team members see it as theirs', async () => {
+  const { buildTask, isMyTask } = await import('../src/lib/tasks.js')
+  const event = { id: 'e1', institutionIds: ['A'] }
+  const teams = [
+    { id: 't1', eventId: 'e1', name: 'Decoration team', kind: 'custom', memberIds: ['u1', 'u2'] },
+    { id: 't2', eventId: 'e9', name: 'Other event', memberIds: ['u3'] },
+    { id: 't3', eventId: 'e1', name: 'Empty', memberIds: [] },
   ]
-  assert.deepEqual(accessCandidates(regs, event).map((r) => r.userId), ['u2'])
-  assert.equal(isMemberOrganiser(event, { id: 'u1' }), true)
-  assert.equal(isMemberOrganiser(event, { id: 'u2' }), false)
-  assert.equal(isMemberOrganiser(event, null), false)
+  const team = buildTask(event, { id: 'c1' }, { title: 'Hang flags', assignTo: 'team:t1', teams })
+  assert.deepEqual([team.teamId, team.teamName, team.teamMemberIds, team.assigneeId, team.institutionId], ['t1', 'Decoration team', ['u1', 'u2'], null, null])
+  assert.equal(isMyTask(team, 'u2'), true)
+  assert.equal(isMyTask(team, 'u3'), false)
+  assert.throws(() => buildTask(event, { id: 'c1' }, { title: 'x', assignTo: 'team:t2', teams }), /err.taskAssignee/)
+  assert.throws(() => buildTask(event, { id: 'c1' }, { title: 'x', assignTo: 'team:t3', teams }), /err.taskAssignee/)
+  const coordinators = [{ id: 'c2', name: 'Kasun' }]
+  const coord = buildTask(event, { id: 'c1' }, { title: 'Book the hall', assignTo: 'user:c2', coordinators })
+  assert.deepEqual([coord.assigneeId, coord.assigneeName, coord.registrationId, coord.teamId], ['c2', 'Kasun', null, null])
+  assert.equal(isMyTask(coord, 'c2'), true)
+  assert.throws(() => buildTask(event, { id: 'c1' }, { title: 'x', assignTo: 'user:u9', coordinators }), /err.taskAssignee/)
+})
+
+test('roles: institution admin and member, with older role names moved over', async () => {
+  const { roleOf, isOrgAdmin, canCreateEvents, hasLegacyRole } = await import('../src/lib/roles.js')
+  const admin = { id: 'a', role: 'orgAdmin', institutionId: 'A', approved: true }
+  const member = { id: 'm', role: 'member', institutionId: 'A', approved: true }
+  assert.equal(isOrgAdmin(admin), true)
+  assert.equal(canCreateEvents(admin), true)
+  assert.equal(isOrgAdmin(member), false)
+  assert.equal(canCreateEvents(member), false, 'members cannot create events')
+  assert.equal(isOrgAdmin({ ...admin, suspended: true }), false)
+  assert.equal(isOrgAdmin({ ...admin, institutionId: null }), false)
+  // A platform admin who belongs to an institution is also its admin
+  assert.equal(isOrgAdmin({ id: 'p', role: 'admin', institutionId: 'A', approved: true }), true)
+  assert.equal(isOrgAdmin({ id: 'p', role: 'admin', institutionId: null }), false)
+  // Older names
+  assert.deepEqual(['coordinator', 'organiser', 'participant', 'admin', 'member'].map((role) => roleOf({ role })), ['orgAdmin', 'member', 'member', 'admin', 'member'])
+  assert.equal(canCreateEvents({ id: 'o', role: 'organiser', institutionId: 'A', approved: true }), false, 'old organisers become members')
+  assert.equal(isOrgAdmin({ id: 'c', role: 'coordinator', institutionId: 'A', approved: true }), true)
+  assert.equal(hasLegacyRole({ role: 'coordinator' }), true)
+  assert.equal(hasLegacyRole({ role: 'orgAdmin' }), false)
+})
+
+test('roles: event coordinators are separate for every event', async () => {
+  const { coordinatorReason, isEventCoordinator, isLeadCoordinator, personEventRole, canBeCoordinator } = await import('../src/lib/roles.js')
+  const e1 = { id: 'e1', hostInstitutionId: 'A', institutionIds: ['A', 'B'], coordinatorIds: ['adminA', 'm1'], createdBy: 'adminA' }
+  const e2 = { id: 'e2', hostInstitutionId: 'A', institutionIds: ['A'], coordinatorIds: ['adminA'], createdBy: 'adminA' }
+  const adminA = { id: 'adminA', role: 'orgAdmin', institutionId: 'A', approved: true }
+  const adminB = { id: 'adminB', role: 'orgAdmin', institutionId: 'B', approved: true }
+  const m1 = { id: 'm1', role: 'member', institutionId: 'A', approved: true }
+  const m2 = { id: 'm2', role: 'member', institutionId: 'A', approved: true }
+  const outsider = { id: 'x', role: 'member', institutionId: 'C', approved: true }
+  // m1 coordinates e1 but is only a participant in e2
+  assert.equal(isEventCoordinator(e1, m1), true)
+  assert.equal(isEventCoordinator(e2, m1), false)
+  assert.equal(coordinatorReason(e1, m1), 'granted')
+  assert.equal(coordinatorReason(e1, adminA), 'orgAdmin')
+  assert.equal(coordinatorReason(e1, adminB), 'orgAdmin', 'admins of a partner institution coordinate too')
+  assert.equal(coordinatorReason(e2, adminB), null)
+  assert.equal(coordinatorReason(e1, { id: 'p', role: 'admin' }), 'platform')
+  assert.equal(isEventCoordinator(e1, m2), false)
+  assert.equal(isEventCoordinator(e1, { ...m1, suspended: true }), false)
+  assert.equal(isLeadCoordinator(e1, m1), true)
+  assert.equal(isLeadCoordinator(e1, adminB), false)
+  assert.deepEqual([adminA, m1, m2, outsider].map((p) => personEventRole(e1, p)), ['orgAdmin', 'coordinator', 'participant', 'participant'])
+  assert.equal(canBeCoordinator(e1, m2), true)
+  assert.equal(canBeCoordinator(e1, outsider), false, 'only members of the organising institutions')
+})
+
+test('roles: older events move to coordinatorIds; partners approve their own people', async () => {
+  const { coordinatorMigration, grantedCoordinatorIds, isEventCoordinator, canApproveRegistration } = await import('../src/lib/roles.js')
+  const old = { id: 'e', hostInstitutionId: 'A', institutionIds: ['A', 'B'], createdBy: 'o1', memberOrganiserIds: ['m1'] }
+  assert.deepEqual(grantedCoordinatorIds(old), ['o1', 'm1'])
+  assert.equal(isEventCoordinator(old, { id: 'o1', role: 'organiser', institutionId: 'A', approved: true }), true, 'the creator of an older event keeps it')
+  assert.deepEqual(coordinatorMigration(old), { coordinatorIds: ['o1', 'm1'], memberOrganiserIds: [] })
+  assert.equal(coordinatorMigration({ ...old, coordinatorIds: ['o1', 'm1'], memberOrganiserIds: [] }), null)
+  const ev = { ...old, coordinatorIds: ['cA', 'cB'], memberOrganiserIds: [] }
+  const cA = { id: 'cA', role: 'member', institutionId: 'A', approved: true }
+  const cB = { id: 'cB', role: 'member', institutionId: 'B', approved: true }
+  const reg = (institutionId) => ({ institutionId })
+  assert.equal(canApproveRegistration(ev, cA, reg('A')), true)
+  assert.equal(canApproveRegistration(ev, cA, reg('C')), true, 'the lead approves people from invited institutions')
+  assert.equal(canApproveRegistration(ev, cA, reg('B')), false, 'a partner approves its own people')
+  assert.equal(canApproveRegistration(ev, cB, reg('B')), true)
+  assert.equal(canApproveRegistration(ev, cB, reg('C')), false)
+  assert.equal(canApproveRegistration(ev, { id: 'p', role: 'admin' }, reg('B')), true)
+})
+
+test('custom teams: name and members are required; generated teams keep their ids', async () => {
+  const { buildCustomTeam, teamMeta, matchGeneratedTeams, CUSTOM_EMOJIS } = await import('../src/lib/teams.js')
+  const t = buildCustomTeam({ name: '  Food team ', emoji: '🍛', color: 'nope', memberIds: ['u1', 'u1', 'u2', 'stranger'] }, ['u1', 'u2'])
+  assert.deepEqual([t.kind, t.name, t.emoji, t.memberIds], ['custom', 'Food team', '🍛', ['u1', 'u2']])
+  assert.ok(t.color.startsWith('from-'))
+  assert.throws(() => buildCustomTeam({ name: ' ', memberIds: ['u1'] }), /err.teamName/)
+  assert.throws(() => buildCustomTeam({ name: 'A', memberIds: ['stranger'] }, ['u1']), /err.teamMembers/)
+  assert.equal(teamMeta(t).en, 'Food team')
+  assert.equal(teamMeta({ ...t, emoji: undefined }).emoji, CUSTOM_EMOJIS[0])
+  assert.equal(teamMeta({ nameIndex: 1 }).en, 'Elephants')
+  // Shuffling again keeps the id of the team with the same name, and never touches custom teams
+  const old = [{ id: 'old0', nameIndex: 0 }, { id: 'old1', nameIndex: 1 }, { id: 'old2', nameIndex: 2 }, { id: 'c1', kind: 'custom', name: 'Food' }]
+  let n = 0
+  const { keep, remove } = matchGeneratedTeams(old, [{ nameIndex: 0, memberIds: [] }, { nameIndex: 1, memberIds: [] }], () => `new${n++}`)
+  assert.deepEqual(keep.map((x) => x.id), ['old0', 'old1'])
+  assert.deepEqual(remove, ['old2'])
 })

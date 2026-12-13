@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
-import { Settings2, Users, KeyRound, Mail, CreditCard, Building2, Save, Check, X, RefreshCw, Copy, Search, ShieldCheck, ImagePlus, Clock, AlertTriangle, Receipt, Sparkles } from 'lucide-react'
+import { Settings2, Users, KeyRound, Mail, CreditCard, Building2, Save, Check, X, RefreshCw, Copy, Search, ShieldCheck, ImagePlus, Clock, AlertTriangle, Receipt, Sparkles, Crown } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
 import { useToast } from '../../components/ui/Toast'
@@ -12,6 +12,8 @@ import { db } from '../../lib/db'
 import { PageHeader, Tabs, Card, CardHeader, Button, Field, Input, Textarea, Select, Badge, Avatar, EmptyState, ProgressBar, Alert, Modal, InstitutionLogo } from '../../components/ui'
 import { LogoPicker } from '../auth/forms'
 import { approveMember, setMemberRole, removeMember, respondInvitation, requestPlanChange, isActiveEvent } from '../../lib/api'
+import { roleOf, isPlatformAdmin } from '../../lib/roles'
+import { errorText } from '../../lib/errors'
 import { DISTRICTS, INSTITUTION_TYPES, ROLE_BADGE } from '../../lib/constants'
 import { PLANS, PLAN_ORDER, planOf, fmtLimit, usageLevel } from '../../lib/plans'
 import { LANG_LABELS } from '../../lib/config'
@@ -125,6 +127,9 @@ function MembersTab({ inst }) {
       )}
       <Card className="overflow-hidden">
         <CardHeader title={t('manage.members')} subtitle={t('manage.membersSub', { n: members.length })} icon={Users} />
+        <p className="flex items-start gap-2 border-b border-slate-100 bg-brand-50/50 px-5 py-3 text-xs text-slate-600">
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-brand-600" /> {t('manage.rolesNote')}
+        </p>
         <div className="border-b border-slate-100 p-4">
           <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('part.search')} />
         </div>
@@ -140,15 +145,28 @@ function MembersTab({ inst }) {
               </div>
               <div className="flex items-center gap-2">
                 {m.under18 && <Badge color="blue">{t('manage.under18')}</Badge>}
-                {m.id === user.id || m.role === 'coordinator' ? (
-                  <Badge color={ROLE_BADGE[m.role]}>{t(`role.${m.role}`)}</Badge>
+                {/* You, platform admins and the person who registered the institution keep their role */}
+                {m.id === user.id || isPlatformAdmin(m) || inst.coordinatorIds?.includes(m.id) ? (
+                  <Badge color={ROLE_BADGE[roleOf(m)]} icon={inst.coordinatorIds?.includes(m.id) ? Crown : undefined}>{t(`role.${roleOf(m)}`)}</Badge>
                 ) : (
-                  <Select value={m.role} onChange={async (e) => { await setMemberRole(m, e.target.value); toast(t('manage.roleChanged')) }} className="!w-40 !py-1.5" aria-label={t('manage.role')}>
-                    <option value="participant">{t('role.participant')}</option>
-                    <option value="organiser">{t('role.organiser')}</option>
+                  <Select
+                    value={roleOf(m)}
+                    onChange={async (e) => {
+                      try {
+                        await setMemberRole(m, e.target.value)
+                        toast(t(e.target.value === 'orgAdmin' ? 'manage.madeAdmin' : 'manage.madeMember', { name: m.name }))
+                      } catch (err) {
+                        toast(errorText(t, err), 'error')
+                      }
+                    }}
+                    className="!w-44 !py-1.5"
+                    aria-label={t('manage.role')}
+                  >
+                    <option value="member">{t('role.member')}</option>
+                    <option value="orgAdmin">{t('role.orgAdmin')}</option>
                   </Select>
                 )}
-                {m.id !== user.id && m.role !== 'coordinator' && (
+                {m.id !== user.id && !isPlatformAdmin(m) && !inst.coordinatorIds?.includes(m.id) && roleOf(m) !== 'orgAdmin' && (
                   <button onClick={() => setRemoving(m)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={t('common.remove')}>
                     <X className="size-4" />
                   </button>

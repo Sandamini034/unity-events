@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Circle, CheckCircle2, Hourglass, MessageSquare, Send, Trash2, CalendarClock, ChevronDown } from 'lucide-react'
+import { Circle, CheckCircle2, Hourglass, MessageSquare, Send, Trash2, CalendarClock, ChevronDown, UsersRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
 import { useToast } from '../ui/Toast'
 import { Avatar, Badge, Button, Input, InstitutionLogo } from '../ui'
 import { postTaskUpdate, deleteTask } from '../../lib/api'
-import { TASK_STATUSES, statusOf, isOverdue } from '../../lib/tasks'
+import { TASK_STATUSES, statusOf, isOverdue, isMyTask } from '../../lib/tasks'
 import { errorText } from '../../lib/errors'
 import { cn, fmtDate, timeAgo } from '../../lib/utils'
 
@@ -29,9 +29,21 @@ export function DueBadge({ task }) {
   return <Badge color="blue" icon={CalendarClock}>{t('task.dueOn', { date: fmtDate(task.dueAt, lang, { year: undefined }) })}</Badge>
 }
 
-// Who the task is for: a person or an organising institution
-function Assignee({ task, instMap, stillIn }) {
+// Who the task is for: a person, a team or an organising institution
+function Assignee({ task, instMap, stillIn, teamGone }) {
   const { t } = useI18n()
+  if (task.teamId) {
+    return (
+      <>
+        <span className="flex max-w-full items-center gap-1.5 rounded-full bg-violet-50 py-0.5 pl-1.5 pr-2.5 text-xs font-semibold text-violet-800 ring-1 ring-violet-100" title={t('task.team')}>
+          <UsersRound className="size-3.5 shrink-0" />
+          <span className="truncate">{task.teamName || t('task.team')}</span>
+          <span className="shrink-0 font-normal text-violet-500">· {task.teamMemberIds?.length || 0}</span>
+        </span>
+        {teamGone && <Badge color="amber">{t('task.teamGone')}</Badge>}
+      </>
+    )
+  }
   if (task.assigneeId) {
     return (
       <>
@@ -125,13 +137,13 @@ function Updates({ task, canUpdate, send, busy }) {
   )
 }
 
-// One task. `canManage`: the viewer adds/assigns/deletes tasks for this event.
-// `mine`: the task is given to the viewer, who can change its status and post updates.
-export function TaskItem({ task, event, instMap, canManage, stillIn = true }) {
+// One task. `canManage`: the viewer (a coordinator) adds/assigns/deletes tasks for this event.
+// `mine`: the task is given to the viewer or to a team they are in; they can change its status and post updates.
+export function TaskItem({ task, event, instMap, canManage, stillIn = true, teamGone = false }) {
   const { user } = useAuth()
   const { t } = useI18n()
   const toast = useToast()
-  const mine = task.assigneeId === user?.id
+  const mine = isMyTask(task, user?.id)
   const canUpdate = canManage || mine
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -172,7 +184,7 @@ export function TaskItem({ task, event, instMap, canManage, stillIn = true }) {
         <div className="min-w-0 flex-1">
           <p className={cn('break-words text-sm font-semibold', status === 'done' ? 'text-slate-400 line-through' : 'text-slate-800')}>{task.title}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {(canManage || !mine) && <Assignee task={task} instMap={instMap} stillIn={stillIn} />}
+            {(canManage || !mine || task.teamId) && <Assignee task={task} instMap={instMap} stillIn={stillIn} teamGone={teamGone} />}
             <DueBadge task={task} />
             {task.createdByName && <span className="text-[11px] text-slate-400">{t('task.addedBy', { name: task.createdByName })}</span>}
           </div>

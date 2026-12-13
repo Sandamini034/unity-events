@@ -11,6 +11,7 @@ import { db } from '../../lib/db'
 import { PageHeader, Tabs, Card, CardHeader, Button, Badge, Avatar, EmptyState, Input, Select, Textarea, StatCard, InstitutionLogo } from '../../components/ui'
 import { setInstitutionStatus, setSuspended, resolveReport, resolvePlanRequest, postNotice } from '../../lib/api'
 import { ROLE_BADGE } from '../../lib/constants'
+import { roleOf } from '../../lib/roles'
 import { PLANS } from '../../lib/plans'
 import { fmtDate, timeAgo, monthKey, fmtNumber } from '../../lib/utils'
 
@@ -111,14 +112,14 @@ function UsersTab() {
   const { data } = useCollection('users', [], { sort: (a, b) => a.name.localeCompare(b.name) })
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
-  const list = data.filter((u) => (!role || u.role === role) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase())))
+  const list = data.filter((u) => (!role || roleOf(u) === role) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase())))
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
         <div className="flex-1"><Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('part.search')} /></div>
         <Select value={role} onChange={(e) => setRole(e.target.value)} className="sm:w-48" aria-label={t('manage.role')}>
           <option value="">{t('admin.allRoles')}</option>
-          {['admin', 'coordinator', 'organiser', 'participant'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
+          {['admin', 'orgAdmin', 'member'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
         </Select>
       </div>
       <ul className="divide-y divide-slate-100">
@@ -132,7 +133,7 @@ function UsersTab() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Badge color={ROLE_BADGE[u.role]}>{t(`role.${u.role}`)}</Badge>
+              <Badge color={ROLE_BADGE[roleOf(u)]}>{t(`role.${roleOf(u)}`)}</Badge>
               {!u.approved && <Badge color="amber">{t('admin.unapproved')}</Badge>}
               {u.suspended && <Badge color="red">{t('admin.suspended')}</Badge>}
               {u.id !== user.id && u.role !== 'admin' && (

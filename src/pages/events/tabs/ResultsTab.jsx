@@ -16,7 +16,7 @@ const PODIUM = [
   { h: 'h-20', color: 'from-orange-300 to-orange-500', medal: '🥉', order: 'order-3' },
 ]
 
-export default function ResultsTab({ event, organiser, myReg }) {
+export default function ResultsTab({ event, coordinator, myReg }) {
   const { user } = useAuth()
   const { t } = useI18n()
   const toast = useToast()
@@ -47,7 +47,7 @@ export default function ResultsTab({ event, organiser, myReg }) {
           title={t('res.title')}
           subtitle={t('res.subtitle')}
           icon={Medal}
-          action={organiser && !editing && <Button size="sm" variant="secondary" onClick={() => { setRows(event.results?.length ? event.results : [{ position: 1, name: '', note: '' }]); setEditing(true) }}>{t('common.edit')}</Button>}
+          action={coordinator && !editing && <Button size="sm" variant="secondary" onClick={() => { setRows(event.results?.length ? event.results : [{ position: 1, name: '', note: '' }]); setEditing(true) }}>{t('common.edit')}</Button>}
         />
         {editing ? (
           <div className="space-y-2 p-5">
@@ -120,7 +120,7 @@ export default function ResultsTab({ event, organiser, myReg }) {
             subtitle={t('res.photosSub')}
             icon={Images}
             action={
-              organiser && (
+              coordinator && (
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-100">
                   <ImagePlus className="size-4" /> {t('res.addPhotos')}
                   <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
@@ -135,7 +135,7 @@ export default function ResultsTab({ event, organiser, myReg }) {
               {photos.map((p, i) => (
                 <motion.button key={p.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.04 }} onClick={() => setViewer(p)} className="group relative aspect-square overflow-hidden rounded-xl">
                   <img src={p.dataUrl} alt="" className="size-full object-cover transition duration-500 group-hover:scale-110" loading="lazy" />
-                  {organiser && (
+                  {coordinator && (
                     <span
                       role="button"
                       tabIndex={0}

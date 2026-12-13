@@ -7,23 +7,24 @@ import { PLANS, planOf } from './plans'
 import { monthKey, randomCode, uniq } from './utils'
 import { translateAll, detectLanguage } from './translate'
 import { cleanText } from './moderation'
-import { buildTask, buildUpdate, applyUpdate, isMemberOrganiser } from './tasks'
+import { buildTask, buildUpdate, applyUpdate } from './tasks'
+import { isOrgAdmin, isPlatformAdmin, isEventCoordinator, roleOf, hasLegacyRole, coordinatorMigration, canBeCoordinator } from './roles'
+import { matchGeneratedTeams, buildCustomTeam } from './teams'
 
 // ---------- helpers ----------
-export const isAdmin = (u) => u?.role === 'admin'
-// An admin who belongs to an institution can also run it like a coordinator
-const adminWithInst = (u) => isAdmin(u) && !!u?.institutionId
-export const isCoordinator = (u) => u?.role === 'coordinator' || adminWithInst(u)
-export const canOrganise = (u) => (['organiser', 'coordinator'].includes(u?.role) || adminWithInst(u)) && u?.approved && !u?.suspended
-
-export function eventRole(event, user) {
-  if (!event || !user) return 'none'
-  if (isAdmin(user)) return 'admin'
-  if (canOrganise(user) && event.hostInstitutionId === user.institutionId) return 'lead'
-  if (canOrganise(user) && event.coOrganiserIds?.includes(user.institutionId)) return 'co'
-  return 'none'
-}
-export const isEventOrganiser = (event, user) => ['lead', 'co', 'admin'].includes(eventRole(event, user))
+// Roles (institution admin / member, event coordinator / participant) live in lib/roles.js
+export {
+  isOrgAdmin,
+  isOrgAdminOf,
+  canCreateEvents,
+  isEventCoordinator,
+  isLeadCoordinator,
+  coordinatorReason,
+  canApproveRegistration,
+  personEventRole,
+  canBeCoordinator,
+} from './roles'
+export const isAdmin = isPlatformAdmin
 
 export function canSeeEvent(event, user) {
   if (!event) return false
@@ -33,20 +34,21 @@ export function canSeeEvent(event, user) {
   return event.visibleTo?.includes(user.institutionId)
 }
 
-// Each co-organiser approves its own participants; the lead approves everyone else.
-export function canApproveRegistration(event, user, reg) {
-  const role = eventRole(event, user)
-  if (role === 'admin') return true
-  if (role === 'none') return false
-  if (reg.institutionId === user.institutionId) return true
-  return role === 'lead' && !event.institutionIds.includes(reg.institutionId)
-}
-
 export const isPast = (event) => (event.endAt || event.startAt) < Date.now()
 export const isActiveEvent = (e) => e.status === 'published' && !isPast(e)
 
 async function logAdmin(admin, action, details) {
   await db.add('adminLogs', { action, details, adminId: admin.id, adminName: admin.name, createdAt: Date.now() })
+}
+
+// The admins of an institution (to tell them about new members, invitations and so on)
+export async function orgAdminIds(institutionId, inst = null) {
+  if (!institutionId) return []
+  const [members, doc] = await Promise.all([
+    db.list('users', [['institutionId', '==', institutionId]]).catch(() => []),
+    inst ? Promise.resolve(inst) : db.get('institutions', institutionId).catch(() => null),
+  ])
+  return uniq([...(doc?.coordinatorIds || []), ...members.filter(isOrgAdmin).map((m) => m.id)])
 }
 
 export async function notify(userIds, kind, titleKey, vars, link) {
@@ -73,7 +75,7 @@ export async function createProfile(authUser, data) {
     preferredLanguage: data.preferredLanguage || 'en',
     grade: data.grade || '',
     under18: !!data.under18,
-    role: 'participant',
+    role: 'member',
     institutionId: null,
     approved: true,
     suspended: false,
@@ -116,9 +118,9 @@ export async function joinInstitution(user, code) {
   // An admin who joins keeps the admin role.
   const admin = isAdmin(user)
   const approved = admin || !user.under18
-  await db.update('users', user.id, { institutionId: inst.id, approved, role: admin ? 'admin' : 'participant' })
+  await db.update('users', user.id, { institutionId: inst.id, approved, role: admin ? 'admin' : 'member' })
   if (!approved) {
-    await notify(inst.coordinatorIds || [], 'approval', 'n.approval', { name: user.name }, '/manage?tab=members')
+    await notify(await orgAdminIds(inst.id, inst), 'approval', 'n.approval', { name: user.name }, '/manage?tab=members')
   }
   return inst
 }
@@ -147,7 +149,7 @@ export async function registerInstitution(user, data) {
     await setInstitutionStatus(user, { id, name: data.name.trim(), coordinatorIds: [user.id] }, 'approved')
     return id
   }
-  await db.update('users', user.id, { institutionId: id, role: 'coordinator', approved: true })
+  await db.update('users', user.id, { institutionId: id, role: 'orgAdmin', approved: true })
   const admins = await db.list('users', [['role', '==', 'admin']])
   await notify(admins.map((a) => a.id), 'admin', 'n.newInstitution', { name: data.name }, '/admin?tab=institutions')
   return id
@@ -156,7 +158,7 @@ export async function registerInstitution(user, data) {
 export async function setInstitutionStatus(admin, inst, status) {
   await db.update('institutions', inst.id, { status })
   await logAdmin(admin, `institution.${status === 'approved' ? 'approve' : status === 'rejected' ? 'reject' : 'suspend'}`, `${status}: ${inst.name}`)
-  await notify(inst.coordinatorIds || [], 'admin', status === 'approved' ? 'n.instApproved' : 'n.instRejected', { name: inst.name }, '/manage')
+  await notify(await orgAdminIds(inst.id, inst), 'admin', status === 'approved' ? 'n.instApproved' : 'n.instRejected', { name: inst.name }, '/manage')
 }
 
 export async function approveMember(coordinator, member) {
@@ -164,12 +166,21 @@ export async function approveMember(coordinator, member) {
   await notify([member.id], 'approval', 'n.accountApproved', {}, '/dashboard')
 }
 
+// An institution admin makes a member an admin, or an admin a member again
 export async function setMemberRole(member, role) {
+  if (!['orgAdmin', 'member'].includes(role)) throw new Error('err.generic')
   await db.update('users', member.id, { role })
+  if (role === 'orgAdmin' && roleOf(member) !== 'orgAdmin') await notify([member.id], 'approval', 'n.madeOrgAdmin', {}, '/manage')
 }
 
 export async function removeMember(member) {
-  await db.update('users', member.id, { institutionId: null, role: 'participant', approved: true })
+  await db.update('users', member.id, { institutionId: null, role: 'member', approved: true })
+}
+
+// Older accounts move to the new role names when they sign in (see lib/roles.js)
+export async function migrateMyRole(user) {
+  if (!hasLegacyRole(user)) return
+  await db.update('users', user.id, { role: roleOf(user) })
 }
 
 // ---------- plans (F17) ----------
@@ -237,6 +248,8 @@ export async function createEvent(user, data) {
     visibleTo: uniq([user.institutionId, ...(data.visibleTo || [])]),
     status: 'published',
     results: [],
+    // The person who creates the event coordinates it (they can hand it to others later)
+    coordinatorIds: [user.id],
     createdBy: user.id,
     createdAt: Date.now(),
   }
@@ -283,9 +296,8 @@ export async function inviteInstitution(user, event, institutionId) {
     status: 'pending',
     createdAt: Date.now(),
   })
-  const inst = await db.get('institutions', institutionId)
   const host = await db.get('institutions', event.hostInstitutionId)
-  await notify(inst?.coordinatorIds || [], 'invitation', 'n.invitation', { inst: host?.name, title: event.title }, '/manage?tab=invitations')
+  await notify(await orgAdminIds(institutionId), 'invitation', 'n.invitation', { inst: host?.name, title: event.title }, '/manage?tab=invitations')
 }
 
 export async function respondInvitation(user, inv, accept) {
@@ -297,9 +309,8 @@ export async function respondInvitation(user, inv, accept) {
       visibleTo: db.arrayUnion(inv.toInstitutionId),
     })
   }
-  const from = await db.get('institutions', inv.fromInstitutionId)
   const to = await db.get('institutions', inv.toInstitutionId)
-  await notify(from?.coordinatorIds || [], 'invitation', accept ? 'n.invAccepted' : 'n.invDeclined', { inst: to?.name, title: inv.eventTitle || '' }, `/events/${inv.eventId}?tab=planning`)
+  await notify(await orgAdminIds(inv.fromInstitutionId), 'invitation', accept ? 'n.invAccepted' : 'n.invDeclined', { inst: to?.name, title: inv.eventTitle || '' }, `/events/${inv.eventId}?tab=planning`)
 }
 
 export async function removeCoOrganiser(event, institutionId) {
@@ -307,24 +318,49 @@ export async function removeCoOrganiser(event, institutionId) {
     coOrganiserIds: db.arrayRemove(institutionId),
     institutionIds: db.arrayRemove(institutionId),
   })
+  // People from that institution no longer coordinate the event
+  const members = await db.list('users', [['institutionId', '==', institutionId]]).catch(() => [])
+  const gone = members.map((m) => m.id).filter((id) => event.coordinatorIds?.includes(id))
+  if (gone.length) await db.update('events', event.id, { coordinatorIds: db.arrayRemove(...gone) })
 }
 
-// ---------- event tasks (F4) ----------
-// The event's organisers, and registered members the lead organiser gave organiser
-// access for this event, add, assign and delete tasks. A task goes to an organising
-// institution or to one person whose registration is approved (see lib/tasks.js).
-export const canManageTasks = (event, user) => isEventOrganiser(event, user) || (isMemberOrganiser(event, user) && !user.suspended)
-
-export async function addTask(user, event, { title, assignTo, regs, dueAt }) {
-  const task = buildTask(event, user, { title, assignTo, regs, dueAt })
-  await db.add('tasks', task)
-  if (task.assigneeId && task.assigneeId !== user.id) {
-    await notify([task.assigneeId], 'task', 'n.taskAssigned', { title: event.title, task: task.title }, `/events/${event.id}?tab=tasks`)
+// ---------- event roles ----------
+// Coordinators give or take away the coordinator role for this event only. The person
+// must belong to one of the organising institutions (firestore.rules checks this too).
+export async function setEventCoordinator(user, event, person, give) {
+  if (give && !canBeCoordinator(event, person)) throw new Error('err.coordinatorInst')
+  await moveOldEventRoles(event)
+  await db.update('events', event.id, { coordinatorIds: give ? db.arrayUnion(person.id) : db.arrayRemove(person.id) })
+  if (person.id !== user.id) {
+    await notify([person.id], 'event', give ? 'n.madeCoordinator' : 'n.coordinatorRemoved', { title: event.title }, `/events/${event.id}`)
   }
 }
 
-// A new status and/or a note. The person the task is given to can do this on their
-// own tasks; people who manage tasks can do it on any task of the event.
+// Events made before event roles: move the creator and the members who had
+// "organiser access" into coordinatorIds (running it twice does no harm)
+export async function moveOldEventRoles(event) {
+  const patch = coordinatorMigration(event)
+  if (patch) await db.update('events', event.id, patch)
+}
+
+// ---------- event tasks (F4) ----------
+// The event's coordinators add, assign and delete tasks. A task goes to an organising
+// institution, a team, a person whose registration is approved, or a coordinator (see lib/tasks.js).
+export const canManageTasks = (event, user) => isEventCoordinator(event, user)
+
+export async function addTask(user, event, { title, assignTo, regs, teams, coordinators, dueAt }) {
+  const task = buildTask(event, user, { title, assignTo, regs, teams, coordinators, dueAt })
+  await db.add('tasks', task)
+  const people = task.assigneeId ? [task.assigneeId] : task.teamMemberIds
+  const others = people.filter((id) => id !== user.id)
+  if (others.length) {
+    await notify(others, 'task', task.teamId ? 'n.teamTaskAssigned' : 'n.taskAssigned', { title: event.title, task: task.title, team: task.teamName }, `/events/${event.id}?tab=tasks`)
+  }
+  return task
+}
+
+// A new status and/or a note. The person the task is given to (or anyone in the team)
+// can do this on their own tasks; coordinators can do it on any task of the event.
 export async function postTaskUpdate(user, event, task, { status, text }) {
   const update = buildUpdate(user, { status, text })
   await db.update('tasks', task.id, applyUpdate(task, update))
@@ -337,12 +373,6 @@ export async function postTaskUpdate(user, event, task, { status, text }) {
 
 export async function deleteTask(task) {
   await db.remove('tasks', task.id)
-}
-
-// Only the lead organiser (or an admin) gives or removes organiser access, for this event only
-export async function setMemberOrganiser(event, userId, give) {
-  await db.update('events', event.id, { memberOrganiserIds: give ? db.arrayUnion(userId) : db.arrayRemove(userId) })
-  if (give) await notify([userId], 'task', 'n.taskAccess', { title: event.title }, `/events/${event.id}?tab=tasks`)
 }
 
 // Tasks used to be kept inside the event document. Move any old ones to the
@@ -539,21 +569,67 @@ export async function postNotice(admin, text) {
 }
 
 // ---------- teams (F10, F11) ----------
+// Tasks given to a team keep a copy of its member list (so members can find their tasks).
+// Bring those copies up to date after a team changes.
+async function syncTeamTasks(eventId, teams) {
+  if (!teams.length) return
+  const tasks = await db.list('tasks', [['eventId', '==', eventId]])
+  const byId = Object.fromEntries(teams.map((t) => [t.id, t]))
+  const ops = tasks
+    .filter((x) => x.teamId && byId[x.teamId])
+    .filter((x) => JSON.stringify(x.teamMemberIds || []) !== JSON.stringify(byId[x.teamId].memberIds) || x.teamName !== byId[x.teamId].name)
+    .map((x) => ({ type: 'update', col: 'tasks', id: x.id, data: { teamMemberIds: byId[x.teamId].memberIds, teamName: byId[x.teamId].name } }))
+  if (ops.length) await db.batch(ops)
+}
+
+// Saves the teams made by the mixed-team generator. Custom teams stay as they are.
 export async function saveTeams(user, event, teams, publish) {
   const old = await db.list('teams', [['eventId', '==', event.id]])
+  const { keep, remove } = matchGeneratedTeams(old, teams, () => newId('t_'))
+  const saved = keep.map((t) => ({
+    id: t.id,
+    eventId: event.id,
+    kind: 'mixed',
+    name: t.name,
+    nameIndex: t.nameIndex ?? 0,
+    memberIds: t.memberIds,
+    scores: t.scores || {},
+    createdAt: old.find((o) => o.id === t.id)?.createdAt || Date.now(),
+  }))
   await db.batch([
-    ...old.map((t) => ({ type: 'remove', col: 'teams', id: t.id })),
-    ...teams.map((t) => ({
-      type: 'set',
-      col: 'teams',
-      id: t.id || newId('t_'),
-      data: { eventId: event.id, name: t.name, nameIndex: t.nameIndex ?? 0, memberIds: t.memberIds, scores: t.scores || {}, createdAt: Date.now() },
-    })),
+    ...remove.map((id) => ({ type: 'remove', col: 'teams', id })),
+    ...saved.map(({ id, ...data }) => ({ type: 'set', col: 'teams', id, data })),
   ])
-  await db.update('events', event.id, { teamsPublished: !!publish })
+  await syncTeamTasks(event.id, saved)
+  if (!!event.teamsPublished !== !!publish) await db.update('events', event.id, { teamsPublished: !!publish })
   if (publish) {
-    await notify(teams.flatMap((t) => t.memberIds), 'team', 'n.teams', { title: event.title }, `/events/${event.id}?tab=teams`)
+    const all = [...saved, ...old.filter((o) => o.kind === 'custom')]
+    await notify(all.flatMap((t) => t.memberIds), 'team', 'n.teams', { title: event.title }, `/events/${event.id}?tab=teams`)
   }
+}
+
+// A team made by hand: a name, an emoji, a colour and the people chosen.
+// `allowedIds`: approved participants and coordinators of the event.
+export async function saveCustomTeam(user, event, team, allowedIds) {
+  const data = buildCustomTeam(team, allowedIds)
+  if (team.id) {
+    const before = await db.get('teams', team.id)
+    await db.update('teams', team.id, data)
+    await syncTeamTasks(event.id, [{ id: team.id, ...data }])
+    const added = data.memberIds.filter((id) => !before?.memberIds?.includes(id) && id !== user.id)
+    if (event.teamsPublished && added.length) await notify(added, 'team', 'n.addedToTeam', { title: event.title, team: data.name }, `/events/${event.id}?tab=teams`)
+    return team.id
+  }
+  const id = newId('t_')
+  await db.set('teams', id, { ...data, eventId: event.id, nameIndex: null, scores: {}, createdBy: user.id, createdAt: Date.now() })
+  const others = data.memberIds.filter((x) => x !== user.id)
+  if (event.teamsPublished && others.length) await notify(others, 'team', 'n.addedToTeam', { title: event.title, team: data.name }, `/events/${event.id}?tab=teams`)
+  return id
+}
+
+// Tasks given to a deleted team stay (marked "team removed") so nothing is lost
+export async function deleteTeam(team) {
+  await db.remove('teams', team.id)
 }
 
 export async function setTeamScore(team, challengeId, points) {

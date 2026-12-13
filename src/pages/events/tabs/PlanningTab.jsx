@@ -1,21 +1,21 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Handshake, Mail, Check, ListTodo, Crown, ShieldCheck, Clock, X } from 'lucide-react'
+import { Handshake, Mail, ListTodo, Crown, Clock, X } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext'
 import { useI18n } from '../../../i18n'
 import { useToast } from '../../../components/ui/Toast'
 import { useCollection } from '../../../hooks/useData'
 import { Card, CardHeader, Button, Select, Badge, InstitutionLogo } from '../../../components/ui'
 import { inviteInstitution, removeCoOrganiser } from '../../../lib/api'
+import RolesTable from '../../../components/events/RolesTable'
 
-export default function PlanningTab({ event, instMap, role, setTab }) {
+export default function PlanningTab({ event, instMap, lead, setTab }) {
   const { user } = useAuth()
   const { t } = useI18n()
   const toast = useToast()
   const { data: invites } = useCollection('invitations', [['eventId', '==', event.id]])
   const { data: allEvents } = useCollection('events', [['institutionIds', 'array-contains', event.hostInstitutionId]])
   const [pick, setPick] = useState('')
-  const lead = role === 'lead' || role === 'admin'
   const candidates = Object.values(instMap).filter((i) => i.status === 'approved' && !event.institutionIds.includes(i.id) && !invites.some((v) => v.toInstitutionId === i.id && v.status === 'pending'))
   const pending = invites.filter((v) => v.status === 'pending')
   const history = allEvents.filter((e) => e.id !== event.id && e.coOrganiserIds?.length && e.institutionIds.some((id) => id !== event.hostInstitutionId && event.institutionIds.includes(id)))
@@ -89,39 +89,7 @@ export default function PlanningTab({ event, instMap, role, setTab }) {
       </div>
 
       <div className="space-y-6">
-        <Card>
-          <CardHeader title={t('plan.permissions')} icon={ShieldCheck} />
-          <div className="p-5 text-sm">
-            <table className="w-full">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-400">
-                  <th className="pb-2 font-semibold">{t('plan.action')}</th>
-                  <th className="pb-2 text-center font-semibold">{t('plan.lead')}</th>
-                  <th className="pb-2 text-center font-semibold">{t('plan.co')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {[
-                  ['perm.edit', true, false],
-                  ['perm.invite', true, false],
-                  ['perm.teams', true, false],
-                  ['perm.announce', true, true],
-                  ['perm.approveOwn', true, true],
-                  ['perm.checkin', true, true],
-                  ['perm.tasks', true, true],
-                  ['task.perm.give', true, false],
-                  ['perm.chat', true, true],
-                ].map(([k, l, c]) => (
-                  <tr key={k}>
-                    <td className="py-2 text-slate-700">{t(k)}</td>
-                    <td className="py-2 text-center">{l ? <Check className="mx-auto size-4 text-emerald-600" /> : <X className="mx-auto size-4 text-slate-300" />}</td>
-                    <td className="py-2 text-center">{c ? <Check className="mx-auto size-4 text-emerald-600" /> : <X className="mx-auto size-4 text-slate-300" />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <RolesTable />
         <Card>
           <CardHeader title={t('plan.history')} subtitle={t('plan.historySub')} icon={Handshake} />
           <div className="p-3">

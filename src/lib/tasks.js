@@ -1,19 +1,15 @@
 // Event tasks (F4): small helpers that do not touch the database, so they can be unit tested.
 //
 // Who can do what (also enforced by firestore.rules → /tasks):
-// - The event's organisers, and registered members the lead organiser gave
-//   "organiser access" for this event (event.memberOrganiserIds), add, assign and delete tasks.
-// - A task goes to one of the organising institutions or to one person whose
-//   registration for the event is approved.
-// - The person a task is given to only sees their own tasks, changes their status
-//   and posts updates on them. They cannot add or assign tasks.
-
+// - The event's coordinators (see lib/roles.js) add, assign and delete tasks.
+// - A task goes to one of the organising institutions, to a team of the event, to one
+//   person whose registration is approved, or to one of the event's coordinators.
+// - The person a task is given to (or every member of the team) only sees their own tasks,
+//   changes their status and posts updates on them. They cannot add or assign tasks.
 export const TASK_STATUSES = ['todo', 'doing', 'done']
 
 // Older tasks only had a done flag
 export const statusOf = (task) => (TASK_STATUSES.includes(task?.status) ? task.status : task?.done ? 'done' : 'todo')
-
-export const isMemberOrganiser = (event, user) => !!user && !!event?.memberOrganiserIds?.includes(user.id)
 
 export const isOverdue = (task, now = Date.now()) => !!task.dueAt && statusOf(task) !== 'done' && task.dueAt < now
 
@@ -25,8 +21,8 @@ export function assignableRegs(regs = []) {
     .sort((a, b) => (a.userName || '').localeCompare(b.userName || ''))
 }
 
-// Registered members the lead organiser can still give organiser access to
-export const accessCandidates = (regs, event) => assignableRegs(regs).filter((r) => !event.memberOrganiserIds?.includes(r.userId))
+// Is this task for this person (given to them, or to a team they are in)?
+export const isMyTask = (task, userId) => !!userId && (task.assigneeId === userId || !!task.teamMemberIds?.includes(userId))
 
 // A date from <input type="date"> means "by the end of that day"
 export function dueFromInput(value) {
@@ -35,8 +31,9 @@ export function dueFromInput(value) {
   return Number.isNaN(d.getTime()) ? null : d.getTime()
 }
 
-// `assignTo` is "inst:<institutionId>" or "reg:<registrationId>"
-export function buildTask(event, user, { title, assignTo, regs = [], dueAt = null }) {
+// `assignTo` is "inst:<institutionId>", "team:<teamId>", "reg:<registrationId>" or "user:<userId>".
+// `teams`: the event's teams. `coordinators`: [{ id, name }] people who coordinate the event.
+export function buildTask(event, user, { title, assignTo, regs = [], teams = [], coordinators = [], dueAt = null }) {
   const text = (title || '').trim()
   if (!text) throw new Error('err.taskTitle')
   const [kind, id] = String(assignTo || '').split(':')
@@ -52,14 +49,25 @@ export function buildTask(event, user, { title, assignTo, regs = [], dueAt = nul
     createdByName: user.name || '',
     createdAt: Date.now(),
   }
+  const nobody = { institutionId: null, assigneeId: null, assigneeName: '', registrationId: null, teamId: null, teamName: '', teamMemberIds: [] }
   if (kind === 'inst' && event.institutionIds?.includes(id)) {
-    return { ...base, institutionId: id, assigneeId: null, assigneeName: '', registrationId: null }
+    return { ...base, ...nobody, institutionId: id }
+  }
+  if (kind === 'team') {
+    const team = teams.find((x) => x.id === id)
+    if (team && team.eventId === event.id && team.memberIds?.length) {
+      return { ...base, ...nobody, teamId: team.id, teamName: team.name || '', teamMemberIds: [...team.memberIds] }
+    }
   }
   if (kind === 'reg') {
     const reg = regs.find((r) => r.id === id)
     if (reg && reg.eventId === event.id && reg.status === 'approved') {
-      return { ...base, institutionId: null, assigneeId: reg.userId, assigneeName: reg.userName || '', registrationId: reg.id }
+      return { ...base, ...nobody, assigneeId: reg.userId, assigneeName: reg.userName || '', registrationId: reg.id }
     }
+  }
+  if (kind === 'user') {
+    const person = coordinators.find((p) => p.id === id)
+    if (person) return { ...base, ...nobody, assigneeId: person.id, assigneeName: person.name || '' }
   }
   throw new Error('err.taskAssignee')
 }

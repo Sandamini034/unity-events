@@ -10,6 +10,7 @@ import { db, resetDemoData } from '../lib/db'
 import { deleteMyData, exportMyData } from '../lib/api'
 import { IS_DEMO, LANGS, LANG_LABELS } from '../lib/config'
 import { ROLE_BADGE } from '../lib/constants'
+import { roleOf } from '../lib/roles'
 import { downloadFile, fmtDate } from '../lib/utils'
 import { errorText } from '../lib/errors'
 
@@ -91,7 +92,7 @@ export default function Profile() {
     navigate('/login', { replace: true })
   }
 
-  const roleColor = ROLE_BADGE[user.role] || 'teal'
+  const roleColor = ROLE_BADGE[roleOf(user)] || 'teal'
 
   return (
     <div>
@@ -106,7 +107,7 @@ export default function Profile() {
               <p className="mt-3 text-lg font-extrabold text-slate-900">{user.name}</p>
               <p className="text-sm text-slate-500">{user.email}</p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <Badge color={roleColor}>{t(`role.${user.role}`)}</Badge>
+                <Badge color={roleColor}>{t(`role.${roleOf(user)}`)}</Badge>
                 {!user.approved && <Badge color="amber">{t('profile.awaiting')}</Badge>}
                 {user.under18 && <Badge color="blue">{t('profile.under18')}</Badge>}
               </div>

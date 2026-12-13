@@ -25,7 +25,8 @@ import { useInstitutionMap } from '../../hooks/useEvents'
 import { db } from '../../lib/db'
 import { Button, Card, CardHeader, Field, Input, Select, Textarea, Toggle, PageHeader, PageLoader, Badge, Alert, InstitutionLogo } from '../../components/ui'
 import { EventBanner } from '../../components/events/EventCard'
-import { createEvent, updateEvent, eventRole } from '../../lib/api'
+import { createEvent, updateEvent } from '../../lib/api'
+import { isEventCoordinator, canCreateEvents } from '../../lib/roles'
 import { BANNERS, EVENT_TYPES } from '../../lib/constants'
 import { FESTIVALS } from '../../lib/festivals'
 import { cn, fromLocalInput, toLocalInput, resizeImage, DAY } from '../../lib/utils'
@@ -134,7 +135,8 @@ export default function EventForm() {
   const others = useMemo(() => institutions.filter((i) => i.status === 'approved' && i.id !== user.institutionId), [institutions, user.institutionId])
 
   if (!form) return <PageLoader />
-  if (original && eventRole(original, user) !== 'lead' && user.role !== 'admin') {
+  // Event coordinators edit the event; only institution admins create (or duplicate) events
+  if (original ? !isEventCoordinator(original, user) : !canCreateEvents(user)) {
     return <Alert color="red" icon={AlertTriangle} title={t('form.noPermission')} />
   }
 

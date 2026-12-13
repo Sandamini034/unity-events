@@ -141,12 +141,12 @@ New accounts can never make themselves admin (the rules block it), so the first 
 
 1. Firebase console → **Firestore → Data** → `users` → click your document
    (the one with your email).
-2. Click the field **role** (it says `coordinator`), change the value to **`admin`** → **Update**.
+2. Click the field **role** (it says `orgAdmin`, or `coordinator` on older accounts), change the value to **`admin`** → **Update**.
 3. Go back to the app and refresh the page (`F5`). **Admin** now appears in the left menu.
 4. Open **Admin → Institutions** and **approve** your own institution.
 
 Because you also registered an institution in Step 7, your account works like the demo login:
-admin + coordinator of your school, so it reaches every feature.
+platform admin + admin of your school, so it reaches every feature.
 
 ## Step 9: Test it with a second person
 

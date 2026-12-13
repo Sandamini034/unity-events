@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
@@ -43,6 +43,7 @@ function TicketCard({ reg, event, instMap, index, onExpand, tasks = [] }) {
                   {sortTasks(tasks).map((task) => (
                     <li key={task.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
                       <span className={cn('min-w-0 flex-1 break-words text-sm font-medium', statusOf(task) === 'done' ? 'text-slate-400 line-through' : 'text-slate-800')}>{task.title}</span>
+                      {task.teamId && <Badge color="brand">{t('task.forTeam', { name: task.teamName })}</Badge>}
                       <DueBadge task={task} />
                       <TaskStatusBadge task={task} />
                     </li>
@@ -92,7 +93,13 @@ export default function Tickets() {
   const { map: instMap } = useInstitutionMap()
   const { data: regs } = useCollection('registrations', [['userId', '==', user.id]], { sort: (a, b) => b.createdAt - a.createdAt })
   const { data: events } = useCollection('events')
-  const { data: tasks } = useCollection('tasks', [['assigneeId', '==', user.id]], { sort: byCreated })
+  // Tasks given to this person or to a team they are in
+  const { data: ownTasks } = useCollection('tasks', [['assigneeId', '==', user.id]])
+  const { data: teamTasks } = useCollection('tasks', [['teamMemberIds', 'array-contains', user.id]])
+  const tasks = useMemo(() => {
+    const seen = new Set()
+    return [...ownTasks, ...teamTasks].filter((x) => !seen.has(x.id) && seen.add(x.id)).sort(byCreated)
+  }, [ownTasks, teamTasks])
   const [tab, setTab] = useState('upcoming')
   const [big, setBig] = useState(null)
   const evMap = Object.fromEntries(events.map((e) => [e.id, e]))
