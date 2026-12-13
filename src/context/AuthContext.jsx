@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { auth, db } from '../lib/db'
 import { useI18n } from '../i18n'
+import { hasLegacyRole } from '../lib/roles'
+import { migrateMyRole } from '../lib/api'
 
 const AuthContext = createContext(null)
 
@@ -30,6 +32,13 @@ export function AuthProvider({ children }) {
       if (profile.preferredLanguage !== lang) setLang(profile.preferredLanguage)
     }
   }, [profile, lang, setLang])
+
+  // Older accounts move to the new role names (institution admin / member) once
+  useEffect(() => {
+    if (profile && hasLegacyRole(profile) && !profile.suspended) {
+      migrateMyRole(profile).catch((e) => console.warn('Could not update the role name', e))
+    }
+  }, [profile])
 
   useEffect(() => {
     if (!profile?.institutionId) {

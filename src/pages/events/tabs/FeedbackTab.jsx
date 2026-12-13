@@ -100,10 +100,10 @@ export function feedbackSummary(list) {
   }
 }
 
-export default function FeedbackTab({ event, organiser, myReg }) {
+export default function FeedbackTab({ event, coordinator, myReg }) {
   const { t } = useI18n()
-  const { data } = useCollection('feedback', [['eventId', '==', event.id]], { enabled: organiser })
-  if (!organiser) {
+  const { data } = useCollection('feedback', [['eventId', '==', event.id]], { enabled: coordinator })
+  if (!coordinator) {
     if (myReg?.feedbackGiven)
       return (
         <Card className="mx-auto max-w-lg">

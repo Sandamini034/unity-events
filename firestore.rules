@@ -27,17 +27,11 @@ service cloud.firestore {
     function active() {
       return hasProfile() && me().get('suspended', false) != true;
     }
-    // Organisers and coordinators, plus an admin who belongs to an institution
-    function isOrganiser() {
-      return active() && me().get('approved', false) == true
-        && (me().role in ['organiser', 'coordinator']
-            || (me().role == 'admin' && me().get('institutionId', null) != null));
-    }
     function inst(id) {
       return get(/databases/$(database)/documents/institutions/$(id)).data;
     }
-    function coordinates(instId) {
-      return instId != null && active() && uid() in inst(instId).get('coordinatorIds', []);
+    function userDoc(id) {
+      return get(/databases/$(database)/documents/users/$(id)).data;
     }
     function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
@@ -45,39 +39,85 @@ service cloud.firestore {
     function event(id) {
       return get(/databases/$(database)/documents/events/$(id)).data;
     }
-    // An organiser or coordinator from one of the event's organising institutions
-    function organises(eventId) {
-      return isAdmin() || (isOrganiser() && me().institutionId in event(eventId).get('institutionIds', []));
+
+    // ---------- roles (see src/lib/roles.js) ----------
+    // Institution roles: 'orgAdmin' and 'member'. 'admin' is a platform admin; one who
+    // belongs to an institution is also its admin. Older accounts may still say
+    // 'coordinator' (= orgAdmin) or 'organiser' / 'participant' (= member).
+    function orgAdminData(u) {
+      return u.get('suspended', false) != true && u.get('institutionId', null) != null
+        && (u.role == 'admin' || (u.role in ['orgAdmin', 'coordinator'] && u.get('approved', false) == true));
+    }
+    function isOrgAdmin() {
+      return hasProfile() && orgAdminData(me());
+    }
+    // An admin of this institution
+    function orgAdminOf(instId) {
+      return instId != null && isOrgAdmin() && me().institutionId == instId;
+    }
+    // The person who registered the institution (listed in coordinatorIds)
+    function foundedBy(instId) {
+      return instId != null && uid() in inst(instId).get('coordinatorIds', []);
+    }
+
+    // Event roles: coordinator or participant, separately for every event.
+    // Coordinators are the admins of the organising institutions, the people listed in
+    // coordinatorIds and (older events) people who had organiser access or created the event.
+    function coordinatorOfData(e) {
+      return isAdmin()
+        || (isOrgAdmin() && me().institutionId in e.get('institutionIds', []))
+        || (active() && (uid() in e.get('coordinatorIds', [])
+                         || uid() in e.get('memberOrganiserIds', [])
+                         || (!('coordinatorIds' in e) && e.get('createdBy', null) == uid())));
+    }
+    function coordinatorOf(eventId) {
+      return coordinatorOfData(event(eventId));
+    }
+    // A coordinator from the lead (host) institution
+    function leadCoordinatorOf(eventId) {
+      return isAdmin() || (coordinatorOf(eventId) && me().institutionId == event(eventId).hostInstitutionId);
     }
 
     // ---------- users (F2) ----------
     match /users/{userId} {
       allow read: if signedIn();
 
-      // New accounts always start as a participant. Ethnicity and religion are never stored.
+      // New accounts always start as a member. Ethnicity and religion are never stored.
       allow create: if signedIn() && userId == uid()
-        && request.resource.data.role == 'participant'
+        && request.resource.data.role in ['member', 'participant']
         && !('ethnicity' in request.resource.data)
         && !('religion' in request.resource.data);
 
-      // People edit their own profile, but cannot suspend/unsuspend themselves or become admin.
-      // They may become 'coordinator' only of an institution that lists them as coordinator,
-      // and an under-18 account cannot approve itself.
+      // People edit their own profile, but cannot suspend/unsuspend themselves or become a
+      // platform admin. Nobody makes themselves an institution admin, except the person who
+      // registered the institution (and older 'coordinator' accounts moving to the new name).
+      // Moving to another institution makes you a member there. An under-18 account cannot
+      // approve itself.
       allow update: if
         (userId == uid() && active()
           && !changed().hasAny(['suspended'])
-          && request.resource.data.role in ['participant', 'organiser', 'coordinator']
+          && request.resource.data.role in ['member', 'orgAdmin', 'participant', 'organiser', 'coordinator']
           && (!changed().hasAny(['role'])
-              || request.resource.data.role == 'participant'
-              || (request.resource.data.role == 'coordinator' && uid() in inst(request.resource.data.institutionId).get('coordinatorIds', [])))
+              || request.resource.data.role in ['member', 'participant']
+              || (request.resource.data.role == 'orgAdmin'
+                  && (foundedBy(request.resource.data.get('institutionId', null))
+                      || (resource.data.role == 'coordinator' && !changed().hasAny(['institutionId'])))))
+          && (!changed().hasAny(['institutionId'])
+              || request.resource.data.get('institutionId', null) == null
+              || request.resource.data.role in ['member', 'participant']
+              || foundedBy(request.resource.data.institutionId))
           && (!changed().hasAny(['approved'])
               || request.resource.data.approved == false
               || resource.data.get('under18', false) != true
-              || request.resource.data.role == 'coordinator'))
-        // Coordinators approve members, change their role or remove them (F1)
-        || (coordinates(resource.data.institutionId)
+              || foundedBy(request.resource.data.get('institutionId', null))))
+        // Institution admins approve members, make them admins or members, or remove them (F1).
+        // The person who registered the institution cannot be changed by other admins.
+        || (userId != uid()
+          && orgAdminOf(resource.data.get('institutionId', null))
           && changed().hasOnly(['approved', 'role', 'institutionId'])
-          && request.resource.data.role in ['participant', 'organiser', 'coordinator'])
+          && (!changed().hasAny(['role']) || request.resource.data.role in ['member', 'orgAdmin'])
+          && (!changed().hasAny(['institutionId']) || request.resource.data.institutionId == null)
+          && !(userId in inst(resource.data.institutionId).get('coordinatorIds', [])))
         || isAdmin();
 
       allow delete: if userId == uid() || isAdmin();
@@ -90,73 +130,105 @@ service cloud.firestore {
       allow create: if active()
         && request.resource.data.status == 'pending'
         && request.resource.data.coordinatorIds == [uid()];
-      // Coordinators edit their profile; only admins change the approval status
-      allow update: if (coordinates(instId) && !changed().hasAny(['status', 'coordinatorIds'])) || isAdmin();
+      // Institution admins edit the profile; only platform admins change the approval status
+      allow update: if (orgAdminOf(instId) && !changed().hasAny(['status', 'coordinatorIds'])) || isAdmin();
       allow delete: if isAdmin();
     }
 
     // ---------- subscriptions and usage (F17) ----------
     match /subscriptions/{instId} {
       allow read: if signedIn();
-      allow create: if (coordinates(instId) || active()) && request.resource.data.plan == 'free';
+      allow create: if active() && request.resource.data.plan == 'free';
       // Anyone sending a translated message increases the monthly usage counter.
-      // A coordinator can move back to the Free plan at any time. Paid plan changes
+      // An institution admin can move back to the Free plan at any time. Paid plan changes
       // and receipts are made by admins only (after payment is confirmed).
       allow update: if (active() && changed().hasOnly(['usage']))
-        || (coordinates(instId) && changed().hasOnly(['plan']) && request.resource.data.plan == 'free')
+        || (orgAdminOf(instId) && changed().hasOnly(['plan']) && request.resource.data.plan == 'free')
         || isAdmin();
       allow delete: if isAdmin();
     }
 
     match /planRequests/{id} {
-      allow read: if isAdmin() || coordinates(resource.data.institutionId);
-      allow create: if coordinates(request.resource.data.institutionId) && request.resource.data.requestedBy == uid();
+      allow read: if isAdmin() || orgAdminOf(resource.data.institutionId);
+      allow create: if orgAdminOf(request.resource.data.institutionId) && request.resource.data.requestedBy == uid();
       allow update, delete: if isAdmin();
     }
 
     // ---------- events and joint organising (F3, F4) ----------
+    // Changes to the list of coordinators: take people off, move an older event over
+    // (its creator and the members who had organiser access), or add one person who
+    // belongs to one of the organising institutions.
+    function coordinatorListOk() {
+      let before = resource.data.get('coordinatorIds', []);
+      let after = request.resource.data.get('coordinatorIds', []);
+      let older = resource.data.get('memberOrganiserIds', []);
+      return (!changed().hasAny(['memberOrganiserIds'])
+              || request.resource.data.get('memberOrganiserIds', []).hasOnly(older))
+        && (!changed().hasAny(['coordinatorIds'])
+            || after.hasOnly(before.concat(older).concat([resource.data.get('createdBy', '')]))
+            || (after.size() == before.size() + 1 && after.hasAll(before)
+                && userDoc(after[before.size()]).get('institutionId', null) in resource.data.get('institutionIds', [])));
+    }
     match /events/{eventId} {
       // Public events can be viewed by guests. The app also hides private events
       // from people outside the organising/invited institutions.
       allow read: if resource.data.get('audience', 'public') == 'public' || signedIn();
-      allow create: if isOrganiser()
+      // Only institution admins create events. The creator is its first coordinator.
+      allow create: if isOrgAdmin()
         && request.resource.data.createdBy == uid()
-        && request.resource.data.hostInstitutionId == me().institutionId;
-      // Organisers of the event edit it. A coordinator accepting an invitation
-      // adds their own institution to institutionIds.
-      // Only the lead (host) institution gives or removes per-event organiser access.
+        && request.resource.data.hostInstitutionId == me().institutionId
+        && request.resource.data.institutionIds == [me().institutionId]
+        && request.resource.data.get('coOrganiserIds', []) == []
+        && request.resource.data.get('coordinatorIds', []) == [uid()];
+      // Coordinators edit the event and change who coordinates it. Only coordinators from
+      // the lead institution add or remove partner institutions. An institution admin
+      // accepting an invitation adds their own institution to institutionIds.
       allow update: if isAdmin()
-        || (isOrganiser() && me().institutionId in resource.data.get('institutionIds', [])
-            && (!changed().hasAny(['memberOrganiserIds']) || me().institutionId == resource.data.hostInstitutionId))
-        || (isOrganiser() && me().institutionId in request.resource.data.get('institutionIds', [])
-            && changed().hasOnly(['coOrganiserIds', 'institutionIds', 'visibleTo']));
+        || (coordinatorOfData(resource.data)
+            && !changed().hasAny(['hostInstitutionId', 'createdBy'])
+            && (!changed().hasAny(['institutionIds', 'coOrganiserIds']) || me().institutionId == resource.data.hostInstitutionId)
+            && coordinatorListOk())
+        || (isOrgAdmin() && me().institutionId in request.resource.data.get('institutionIds', [])
+            && changed().hasOnly(['coOrganiserIds', 'institutionIds', 'visibleTo'])
+            && request.resource.data.institutionIds.hasAll(resource.data.get('institutionIds', []))
+            && request.resource.data.get('coOrganiserIds', []).hasAll(resource.data.get('coOrganiserIds', [])));
       allow delete: if isAdmin();
     }
 
     match /invitations/{id} {
       allow read: if signedIn();
-      allow create: if isOrganiser() && request.resource.data.invitedBy == uid();
-      allow update: if coordinates(resource.data.toInstitutionId) || coordinates(resource.data.fromInstitutionId) || isAdmin();
+      allow create: if leadCoordinatorOf(request.resource.data.eventId) && request.resource.data.invitedBy == uid();
+      allow update: if orgAdminOf(resource.data.toInstitutionId) || orgAdminOf(resource.data.fromInstitutionId) || isAdmin();
       allow delete: if isAdmin();
     }
 
     // ---------- event tasks (F4) ----------
-    // The event's organisers, and registered members the lead organiser gave organiser
-    // access for this event only (memberOrganiserIds on the event), add, assign and
-    // delete tasks. A task goes either to one of the event's organising institutions,
-    // or to one person whose registration for the event is approved. That person sees
-    // only their own tasks and can change their status and post updates, nothing else.
-    function managesTasks(eventId) {
-      return organises(eventId)
-        || (active() && uid() in event(eventId).get('memberOrganiserIds', []));
+    // The event's coordinators add, assign and delete tasks. A task goes to one of the
+    // organising institutions, to a team of the event (with a copy of its member list),
+    // to one person whose registration is approved, or to one of the coordinators.
+    // The people a task is given to see only their own tasks and can change their
+    // status and post updates, nothing else.
+    function approvedReg(t) {
+      let reg = get(/databases/$(database)/documents/registrations/$(t.registrationId)).data;
+      return reg.userId == t.assigneeId && reg.eventId == t.eventId && reg.status == 'approved';
+    }
+    function coordinatorId(personId, e) {
+      return personId in e.get('coordinatorIds', [])
+        || personId in e.get('memberOrganiserIds', [])
+        || (orgAdminData(userDoc(personId)) && userDoc(personId).institutionId in e.get('institutionIds', []));
     }
     function validAssignee(t) {
-      return (t.get('assigneeId', null) == null
-              && t.get('institutionId', null) in event(t.eventId).get('institutionIds', []))
-        || (t.get('assigneeId', null) is string
-            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.userId == t.assigneeId
-            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.eventId == t.eventId
-            && get(/databases/$(database)/documents/registrations/$(t.registrationId)).data.status == 'approved');
+      let e = event(t.eventId);
+      return (t.get('assigneeId', null) == null && t.get('teamId', null) == null
+              && t.get('institutionId', null) in e.get('institutionIds', []))
+        || (t.get('assigneeId', null) == null && t.get('teamId', null) is string
+            && getAfter(/databases/$(database)/documents/teams/$(t.teamId)).data.eventId == t.eventId
+            && t.get('teamMemberIds', []) == getAfter(/databases/$(database)/documents/teams/$(t.teamId)).data.memberIds)
+        || (t.get('assigneeId', null) is string && t.get('teamId', null) == null
+            && ((t.get('registrationId', null) is string && approvedReg(t)) || coordinatorId(t.assigneeId, e)));
+    }
+    function doesTask(t) {
+      return t.get('assigneeId', null) == uid() || uid() in t.get('teamMemberIds', []);
     }
     // Updates can only be added at the end, one at a time, in the writer's own name
     function addsOneUpdate() {
@@ -168,29 +240,29 @@ service cloud.firestore {
         && after[before.size()].by == uid();
     }
     match /tasks/{taskId} {
-      allow read: if (signedIn() && resource.data.get('assigneeId', null) == uid())
-        || managesTasks(resource.data.eventId);
-      allow create: if managesTasks(request.resource.data.eventId)
+      allow read: if (signedIn() && doesTask(resource.data))
+        || coordinatorOf(resource.data.eventId);
+      allow create: if coordinatorOf(request.resource.data.eventId)
         && request.resource.data.createdBy == uid()
         && validAssignee(request.resource.data);
-      allow update: if (managesTasks(resource.data.eventId)
+      allow update: if (coordinatorOf(resource.data.eventId)
           && request.resource.data.eventId == resource.data.eventId
-          && (!changed().hasAny(['assigneeId', 'registrationId', 'institutionId']) || validAssignee(request.resource.data)))
-        || (active() && resource.data.get('assigneeId', null) == uid()
+          && (!changed().hasAny(['assigneeId', 'registrationId', 'institutionId', 'teamId', 'teamMemberIds']) || validAssignee(request.resource.data)))
+        || (active() && doesTask(resource.data)
             && changed().hasOnly(['status', 'done', 'doneAt', 'updates', 'updatedAt'])
             && request.resource.data.get('status', 'todo') in ['todo', 'doing', 'done']
             && (!changed().hasAny(['updates']) || addsOneUpdate()));
-      allow delete: if managesTasks(resource.data.eventId);
+      allow delete: if coordinatorOf(resource.data.eventId);
     }
 
     // ---------- registration, check-in and feedback (F5, F12, F14) ----------
     match /registrations/{regId} {
       allow read: if signedIn();
       allow create: if active() && me().get('approved', false) == true && request.resource.data.userId == uid();
-      // Participants cancel or mark feedback given; organisers approve and check people in
+      // Participants cancel or mark feedback given; coordinators approve and check people in
       allow update: if (resource.data.userId == uid() && changed().hasOnly(['status', 'feedbackGiven'])
                          && request.resource.data.status in ['cancelled', resource.data.status])
-        || organises(resource.data.eventId)
+        || coordinatorOf(resource.data.eventId)
         // the waiting list moves up when someone cancels
         || (active() && resource.data.status == 'waitlist' && changed().hasOnly(['status']));
       allow delete: if resource.data.userId == uid() || isAdmin();
@@ -210,23 +282,27 @@ service cloud.firestore {
     }
 
     // ---------- teams, challenges, results (F10, F11, F13) ----------
+    // Coordinators make teams with the generator or by hand (kind 'custom')
     match /teams/{teamId} {
       allow read: if signedIn();
-      allow create, update: if organises(request.resource.data.eventId);
-      allow delete: if organises(resource.data.eventId);
+      allow create: if coordinatorOf(request.resource.data.eventId) && request.resource.data.memberIds is list;
+      allow update: if coordinatorOf(resource.data.eventId)
+        && request.resource.data.eventId == resource.data.eventId
+        && request.resource.data.memberIds is list;
+      allow delete: if coordinatorOf(resource.data.eventId);
     }
 
     match /announcements/{id} {
       // Guests can read the announcements of public events
       allow read: if signedIn() || event(resource.data.eventId).get('audience', 'public') == 'public';
-      allow create, update: if organises(request.resource.data.eventId);
-      allow delete: if organises(resource.data.eventId);
+      allow create, update: if coordinatorOf(request.resource.data.eventId);
+      allow delete: if coordinatorOf(resource.data.eventId);
     }
 
     match /photos/{id} {
       allow read: if signedIn();
-      allow create: if organises(request.resource.data.eventId);
-      allow delete: if organises(resource.data.eventId);
+      allow create: if coordinatorOf(request.resource.data.eventId);
+      allow delete: if coordinatorOf(resource.data.eventId);
     }
 
     // ---------- translated chat and moderation (F8, F16) ----------
@@ -235,12 +311,12 @@ service cloud.firestore {
       allow create: if active() && me().get('approved', false) == true && request.resource.data.senderId == uid();
       // Senders anonymise their own messages when deleting their account;
       // anyone can add themselves to the list of people who reported a message;
-      // organisers and admins can hide a message.
+      // the event's coordinators and admins can hide a message.
       allow update: if (resource.data.senderId == uid())
         || (active() && changed().hasOnly(['reportedBy'])
             && request.resource.data.reportedBy.toSet()
                  .difference(resource.data.get('reportedBy', []).toSet()) == [uid()].toSet())
-        || (isOrganiser() && changed().hasOnly(['removed', 'removedBy']))
+        || (changed().hasOnly(['removed', 'removedBy']) && coordinatorOf(resource.data.eventId))
         || isAdmin();
       allow delete: if isAdmin();
     }

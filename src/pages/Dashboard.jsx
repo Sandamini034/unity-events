@@ -26,7 +26,8 @@ import { useVisibleEvents, useInstitutionMap } from '../hooks/useEvents'
 import { Button, Card, CardHeader, StatCard, EmptyState, Alert, Badge, ProgressBar, stagger } from '../components/ui'
 import EventCard from '../components/events/EventCard'
 import { JoinOrRegister } from './auth/Onboarding'
-import { canOrganise, isAdmin, isCoordinator, isPast, isActiveEvent } from '../lib/api'
+import { isAdmin, isPast, isActiveEvent } from '../lib/api'
+import { isOrgAdmin, canCreateEvents } from '../lib/roles'
 import { FESTIVALS } from '../lib/festivals'
 import { planOf, fmtLimit } from '../lib/plans'
 import { fmtDate, monthKey } from '../lib/utils'
@@ -53,7 +54,7 @@ function Hero() {
           <p className="mt-2 max-w-xl text-white/85">{institution ? t('dash.heroSub', { inst: institution.name }) : t('dash.heroSubNoInst')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canOrganise(user) && (
+          {canCreateEvents(user) && (
             <Button to="/events/new" variant="secondary" icon={PlusCircle} className="border-0 bg-white text-brand-700">
               {t('nav.createEvent')}
             </Button>
@@ -134,7 +135,7 @@ function ActionItem({ icon: Icon, color, title, text, to, count }) {
 function ToDo() {
   const { user } = useAuth()
   const { t } = useI18n()
-  const coord = isCoordinator(user)
+  const coord = isOrgAdmin(user)
   const admin = isAdmin(user)
   const { data: pendingMembers } = useCollection('users', [['institutionId', '==', user.institutionId || '-']], { enabled: coord })
   const { data: invites } = useCollection('invitations', [['toInstitutionId', '==', user.institutionId || '-']], { enabled: coord })
@@ -227,7 +228,7 @@ export default function Dashboard() {
   const { data: events } = useVisibleEvents(user)
   const { data: myRegs } = useCollection('registrations', [['userId', '==', user.id]])
   const { data: teams } = useCollection('teams', [['memberIds', 'array-contains', user.id]])
-  const organiser = canOrganise(user)
+  const organiser = isOrgAdmin(user)
   const { data: instRegs } = useCollection('registrations', [['institutionId', '==', user.institutionId || '-']], { enabled: organiser })
   const { data: sub } = useCollection('subscriptions', [['institutionId', '==', user.institutionId || '-']], { enabled: organiser })
 

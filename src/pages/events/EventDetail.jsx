@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { celebrate } from '../../lib/celebrate'
@@ -24,6 +24,7 @@ import {
   Share2,
   ListTodo,
   KeyRound,
+  ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useI18n } from '../../i18n'
@@ -32,7 +33,8 @@ import { useDoc, useCollection } from '../../hooks/useData'
 import { useInstitutionMap } from '../../hooks/useEvents'
 import { Button, Badge, Tabs, PageLoader, EmptyState, Card, Modal, Textarea, InstitutionLogo } from '../../components/ui'
 import { EventBanner, StatusBadge } from '../../components/events/EventCard'
-import { canSeeEvent, eventRole, isAdmin, isEventOrganiser, isPast, cancelEvent, completeEvent, cancelRegistration, canManageTasks } from '../../lib/api'
+import { canSeeEvent, isAdmin, isPast, cancelEvent, completeEvent, cancelRegistration, moveOldEventRoles } from '../../lib/api'
+import { coordinatorReason, isLeadCoordinator, canCreateEvents, coordinatorMigration } from '../../lib/roles'
 import { statusOf } from '../../lib/tasks'
 import { EVENT_TYPES, REG_STATUS_BADGE } from '../../lib/constants'
 import { fmtDate, fmtTime } from '../../lib/utils'
@@ -61,17 +63,32 @@ export default function EventDetail() {
   const { map: instMap } = useInstitutionMap()
   const { data: regs } = useCollection('registrations', [['eventId', '==', id]], { enabled: !!user })
   const { data: teams } = useCollection('teams', [['eventId', '==', id]], { enabled: !!user })
-  // Tasks given to the signed-in person (the rules only let them read their own)
-  const { data: myTasks } = useCollection('tasks', [['eventId', '==', id], ['assigneeId', '==', user?.id || '']], { enabled: !!user })
+  // Tasks given to the signed-in person or to a team they are in (the rules only let them read their own)
+  const { data: myOwnTasks } = useCollection('tasks', [['eventId', '==', id], ['assigneeId', '==', user?.id || '']], { enabled: !!user })
+  const { data: myTeamTasks } = useCollection('tasks', [['eventId', '==', id], ['teamMemberIds', 'array-contains', user?.id || '-']], { enabled: !!user })
+  const myTasks = useMemo(() => {
+    const seen = new Set()
+    return [...myOwnTasks, ...myTeamTasks].filter((x) => !seen.has(x.id) && seen.add(x.id))
+  }, [myOwnTasks, myTeamTasks])
   const [registering, setRegistering] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
 
-  const role = eventRole(event, user)
-  const organiser = isEventOrganiser(event, user)
+  // Event role: coordinators run the event (see lib/roles.js)
+  const why = coordinatorReason(event, user)
+  const coordinator = !!why
+  const lead = isLeadCoordinator(event, user)
   const myReg = useMemo(() => regs.find((r) => r.userId === user?.id && r.status !== 'cancelled'), [regs, user])
-  const myTeam = teams.find((tm) => tm.memberIds.includes(user?.id))
+  const myTeams = teams.filter((tm) => tm.memberIds.includes(user?.id))
+  const myTeam = myTeams.find((tm) => tm.kind !== 'custom') || myTeams[0]
   const approvedCount = regs.filter((r) => r.status === 'approved').length
+
+  // Older events: a coordinator moves the creator and members with organiser access to event roles once
+  const needsMove = coordinator && !!coordinatorMigration(event)
+  useEffect(() => {
+    if (needsMove) moveOldEventRoles(event).catch((e) => console.warn('Could not move event roles', e))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsMove, event?.id])
 
   if (loading) return <PageLoader />
   if (!event) return <EmptyState icon={Info} title={t('event.notFound')} action={<Button to="/events">{t('common.back')}</Button>} />
@@ -89,11 +106,9 @@ export default function EventDetail() {
 
   const type = EVENT_TYPES[event.type] || EVENT_TYPES.celebration
   const past = isPast(event)
-  const showTeams = organiser || (event.teamsPublished && teams.length > 0)
-  const showChallenges = organiser || event.challenges?.length > 0
-  const canChat = organiser || myReg?.status === 'approved'
-  const manageTasks = canManageTasks(event, user)
-  const memberOrganiser = manageTasks && !organiser
+  const showTeams = coordinator || (event.teamsPublished && teams.length > 0)
+  const showChallenges = coordinator || event.challenges?.length > 0
+  const canChat = coordinator || myReg?.status === 'approved'
   const myOpenTasks = myTasks.filter((x) => statusOf(x) !== 'done').length
 
   const tabs = [
@@ -102,19 +117,19 @@ export default function EventDetail() {
     user && canChat && { id: 'chat', label: t('event.tab.chat'), icon: MessagesSquare },
     user && showTeams && { id: 'teams', label: t('event.tab.teams'), icon: Users, count: teams.length },
     user && showChallenges && { id: 'challenges', label: t('event.tab.challenges'), icon: Trophy },
-    user && (manageTasks || myReg?.status === 'approved' || myTasks.length > 0) && { id: 'tasks', label: t('event.tab.tasks'), icon: ListTodo, count: myOpenTasks },
-    organiser && { id: 'participants', label: t('event.tab.participants'), icon: ClipboardList, count: regs.filter((r) => r.status === 'pending').length },
-    organiser && { id: 'checkin', label: t('event.tab.checkin'), icon: ScanLine },
-    organiser && { id: 'planning', label: t('event.tab.planning'), icon: Handshake },
+    user && (coordinator || myReg?.status === 'approved' || myTasks.length > 0) && { id: 'tasks', label: t('event.tab.tasks'), icon: ListTodo, count: myOpenTasks },
+    coordinator && { id: 'participants', label: t('event.tab.participants'), icon: ClipboardList, count: regs.filter((r) => r.status === 'pending').length },
+    coordinator && { id: 'checkin', label: t('event.tab.checkin'), icon: ScanLine },
+    coordinator && { id: 'planning', label: t('event.tab.planning'), icon: Handshake },
     { id: 'results', label: t('event.tab.results'), icon: Medal },
-    user && (organiser || (myReg?.checkInTime && past)) && { id: 'feedback', label: t('event.tab.feedback'), icon: MessageSquareHeart },
+    user && (coordinator || (myReg?.checkInTime && past)) && { id: 'feedback', label: t('event.tab.feedback'), icon: MessageSquareHeart },
   ].filter(Boolean)
   const tab = tabs.some((x) => x.id === params.get('tab')) ? params.get('tab') : 'overview'
   const setTab = (v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })
 
   const deadlinePassed = event.deadline && event.deadline < Date.now()
-  // Admins organise every event, but can still sign up for events their own institution is not running
-  const runsIt = isAdmin(user) ? event.institutionIds?.includes(user.institutionId) : organiser
+  // Admins coordinate every event, but can still sign up for events their own institution is not running
+  const runsIt = isAdmin(user) ? event.institutionIds?.includes(user.institutionId) : coordinator
   const canRegister = user && !myReg && !runsIt && event.status === 'published' && !past && !deadlinePassed && user.institutionId
 
   const share = async () => {
@@ -130,7 +145,7 @@ export default function EventDetail() {
     }
   }
 
-  const tabProps = { event, regs, teams, instMap, role, organiser, myReg, myTeam, myTasks, setTab }
+  const tabProps = { event, regs, teams, instMap, coordinator, lead, myReg, myTeam, myTeams, myTasks, setTab }
 
   return (
     <div>
@@ -173,10 +188,14 @@ export default function EventDetail() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" size="sm" icon={Share2} onClick={share}>{t('event.share')}</Button>
-            {role === 'lead' || role === 'admin' ? (
+            {coordinator && why !== 'platform' && (
+              <Badge color="brand" icon={why === 'orgAdmin' ? ShieldCheck : KeyRound}>{t(why === 'orgAdmin' ? 'roles.youOrgAdmin' : 'roles.youCoordinate')}</Badge>
+            )}
+            {coordinator ? (
               <>
                 <Button variant="secondary" size="sm" icon={Pencil} to={`/events/${event.id}/edit`}>{t('common.edit')}</Button>
-                <Button variant="secondary" size="sm" icon={Copy} to={`/events/new?copy=${event.id}`}>{t('event.duplicate')}</Button>
+                {/* Duplicating makes a new event, and only institution admins create events */}
+                {canCreateEvents(user) && <Button variant="secondary" size="sm" icon={Copy} to={`/events/new?copy=${event.id}`}>{t('event.duplicate')}</Button>}
                 {event.status === 'published' && past && (
                   <Button variant="success" size="sm" icon={CheckCircle2} onClick={async () => { await completeEvent(event); toast(t('event.completedToast')) }}>{t('event.markCompleted')}</Button>
                 )}
@@ -184,10 +203,6 @@ export default function EventDetail() {
                   <Button variant="ghost" size="sm" icon={Ban} className="text-rose-600 hover:bg-rose-50" onClick={() => setCancelOpen(true)}>{t('event.cancel')}</Button>
                 )}
               </>
-            ) : role === 'co' ? (
-              <Badge color="brand" icon={Handshake}>{t('event.youCoOrganise')}</Badge>
-            ) : memberOrganiser ? (
-              <Badge color="brand" icon={KeyRound}>{t('task.youHaveAccess')}</Badge>
             ) : null}
 
             {!user && event.status === 'published' && !past && (
@@ -196,7 +211,7 @@ export default function EventDetail() {
             {canRegister && (
               <Button icon={Ticket} onClick={() => setRegistering(true)}>{t('event.register')}</Button>
             )}
-            {user && !user.institutionId && !organiser && !past && <Badge color="amber">{t('event.joinInstFirst')}</Badge>}
+            {user && !user.institutionId && !coordinator && !past && <Badge color="amber">{t('event.joinInstFirst')}</Badge>}
             {myReg && (
               <div className="flex items-center gap-2">
                 <Badge color={REG_STATUS_BADGE[myReg.status]} icon={Ticket}>{t(`reg.status.${myReg.status}`)}</Badge>

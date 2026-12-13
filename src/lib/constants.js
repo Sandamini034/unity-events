@@ -57,10 +57,17 @@ export const LOGO_COLORS = [
   'from-slate-500 to-slate-700',
 ]
 
+// Institution roles (see lib/roles.js)
 export const ROLE_BADGE = {
   admin: 'red',
-  coordinator: 'brand',
-  organiser: 'blue',
+  orgAdmin: 'brand',
+  member: 'teal',
+}
+
+// Event roles
+export const EVENT_ROLE_BADGE = {
+  orgAdmin: 'brand',
+  coordinator: 'amber',
   participant: 'teal',
 }
 

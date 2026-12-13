@@ -4,7 +4,8 @@ import { useAuth } from './context/AuthContext'
 import AppLayout from './components/layout/AppLayout'
 import PublicLayout from './components/layout/PublicLayout'
 import { PageLoader } from './components/ui'
-import { isAdmin, isCoordinator, canOrganise } from './lib/api'
+import { isAdmin } from './lib/api'
+import { isOrgAdmin, canCreateEvents } from './lib/roles'
 
 const Landing = lazy(() => import('./pages/Landing'))
 const Login = lazy(() => import('./pages/auth/Login'))
@@ -88,13 +89,14 @@ export default function App() {
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/events" element={<EventsList />} />
-          <Route path="/events/new" element={<RequireAuth when={canOrganise}><EventForm /></RequireAuth>} />
-          <Route path="/events/:id/edit" element={<RequireAuth when={canOrganise}><EventForm /></RequireAuth>} />
+          <Route path="/events/new" element={<RequireAuth when={canCreateEvents}><EventForm /></RequireAuth>} />
+          {/* Event coordinators edit (EventForm checks the event role) */}
+          <Route path="/events/:id/edit" element={<EventForm />} />
           <Route path="/tickets" element={<Tickets />} />
           <Route path="/chats" element={<Chats />} />
-          <Route path="/manage" element={<RequireAuth when={isCoordinator}><Manage /></RequireAuth>} />
+          <Route path="/manage" element={<RequireAuth when={isOrgAdmin}><Manage /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth when={isAdmin}><Admin /></RequireAuth>} />
-          <Route path="/reports" element={<RequireAuth when={(u) => canOrganise(u) || isAdmin(u)}><Reports /></RequireAuth>} />
+          <Route path="/reports" element={<RequireAuth when={(u) => isOrgAdmin(u) || isAdmin(u)}><Reports /></RequireAuth>} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/notifications" element={<Notifications />} />
         </Route>

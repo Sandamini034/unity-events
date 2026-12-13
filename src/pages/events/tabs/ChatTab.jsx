@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { MessagesSquare, ShieldCheck, Users } from 'lucide-react'
 import { useI18n } from '../../../i18n'
 import ChatRoom from '../../../components/chat/ChatRoom'
-import { TEAM_NAMES } from '../../../lib/teams'
+import { teamMeta } from '../../../lib/teams'
 import { cn } from '../../../lib/utils'
 
-export default function ChatTab({ event, organiser, myTeam, teams, instMap, myReg }) {
+export default function ChatTab({ event, coordinator, myTeam, myTeams = [], teams, instMap, myReg }) {
   const { t, tr } = useI18n()
   const options = [
-    (organiser || myReg?.status === 'approved') && { id: `event_${event.id}`, icon: MessagesSquare, label: t('chat.event'), sub: t('chat.eventSub') },
-    organiser && event.coOrganiserIds?.length > 0 && { id: `org_${event.id}`, icon: ShieldCheck, label: t('chat.organiser'), sub: t('chat.organiserSub') },
-    myTeam && event.teamsPublished && { id: `team_${myTeam.id}`, icon: Users, label: t('chat.team', { name: tr(TEAM_NAMES[myTeam.nameIndex] || { en: myTeam.name }) }), sub: t('chat.teamSub') },
-    ...(organiser ? teams.filter((tm) => tm.id !== myTeam?.id).map((tm) => ({ id: `team_${tm.id}`, icon: Users, label: t('chat.team', { name: tr(TEAM_NAMES[tm.nameIndex] || { en: tm.name }) }), sub: t('chat.teamSubOrg') })) : []),
+    (coordinator || myReg?.status === 'approved') && { id: `event_${event.id}`, icon: MessagesSquare, label: t('chat.event'), sub: t('chat.eventSub') },
+    coordinator && event.coOrganiserIds?.length > 0 && { id: `org_${event.id}`, icon: ShieldCheck, label: t('chat.organiser'), sub: t('chat.organiserSub') },
+    ...(event.teamsPublished ? myTeams.map((tm) => ({ id: `team_${tm.id}`, icon: Users, label: t('chat.team', { name: tr(teamMeta(tm)) }), sub: t('chat.teamSub') })) : []),
+    ...(coordinator ? teams.filter((tm) => !myTeams.some((x) => x.id === tm.id) || !event.teamsPublished).map((tm) => ({ id: `team_${tm.id}`, icon: Users, label: t('chat.team', { name: tr(teamMeta(tm)) }), sub: t('chat.teamSubOrg') })) : []),
   ].filter(Boolean)
   const [active, setActive] = useState(options.find((o) => o.id.startsWith('team_') && myTeam && o.id === `team_${myTeam.id}`)?.id || options[0]?.id)
   const current = options.find((o) => o.id === active) || options[0]

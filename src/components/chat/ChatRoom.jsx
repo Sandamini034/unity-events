@@ -6,7 +6,8 @@ import { useI18n } from '../../i18n'
 import { useToast } from '../ui/Toast'
 import { useCollection } from '../../hooks/useData'
 import { Avatar, Modal, Button, Select } from '../ui'
-import { sendMessage, removeMessage, reportMessage, toggleMute, isEventOrganiser } from '../../lib/api'
+import { sendMessage, removeMessage, reportMessage, toggleMute } from '../../lib/api'
+import { isEventCoordinator } from '../../lib/roles'
 import { containsBadWords } from '../../lib/moderation'
 import { LANG_LABELS } from '../../lib/config'
 import { cn, fmtTime, fmtDate } from '../../lib/utils'
@@ -22,7 +23,7 @@ function Bubble({ msg, mine, event, instMap, onReport }) {
   const toast = useToast()
   const [showOriginal, setShowOriginal] = useState(false)
   const [menu, setMenu] = useState(false)
-  const organiser = isEventOrganiser(event, user)
+  const coordinator = isEventCoordinator(event, user)
   const muted = user.mutedUserIds?.includes(msg.senderId)
   const candidate = msg.translations?.[lang]
   const valid = !!candidate && (!SCRIPT[lang] || SCRIPT[lang].test(candidate))
@@ -85,7 +86,7 @@ function Bubble({ msg, mine, event, instMap, onReport }) {
                       </button>
                     </>
                   )}
-                  {(organiser || mine) && (
+                  {(coordinator || mine) && (
                     <button
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-rose-600 hover:bg-rose-50"
                       onClick={async () => {
